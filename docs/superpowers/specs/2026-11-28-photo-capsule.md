@@ -101,3 +101,66 @@ Shard by year (`index-1998.enc`, `index-undated.enc`) so a new photo rewrites on
 2. Curation: all 25 GB, or a subset.
 3. Arweave payment: card via Turbo vs AR tokens.
 4. Whether faces/people names in the index are acceptable under a 2095 seal (they are encrypted, but permanent).
+
+---
+
+## Revision (same day, after the operator's answers and a read of the VG galleries)
+
+**Decisions:** curate down; display copies go to Arweave too; start local-only, and *curation = promoting a
+photo from the local library into the tlocked Arweave tier*. Photos stay private until the 2095 seal opens.
+
+### Tiers, revised
+
+| Tier | Where | Contents |
+|---|---|---|
+| Local library | operator's disk (staging; format TBD, see Open) | everything, uncurated; free |
+| Sealed (promoted) | Arweave, encrypted | original + ~2000 px display copy, one file each |
+| Browse | repo, encrypted | tiny thumbs (~10–20 KB), encrypted index with Arweave ids |
+
+Thumbs stay in the repo so the timeline opens instantly without a gateway; 5k thumbs ≈ 50–100 MB. Display copies
+on Arweave add ~0.4 MB/photo to the bill (≈$8–13 per 1,000 photos at the ~$21–33/GiB figures above, unverified).
+The repo no longer carries display files, so the 1 GB concern from the first draft goes away.
+
+### What the VG galleries teach (`veritable-games/site`, `lib/projects/gallery-*.ts`)
+
+Reuse the ideas, not the code: VG is Postgres + server queries; this is a client-side filter over a decrypted index.
+
+- **Three dates, strict precedence: `manual` > `metadata` (EXIF, immutable once set) > fallback.** `date_provenance`
+  with `unknown` as the honest default. File mtime is *not* a capture date. Matches our `dateSource`; adopt the
+  precedence and make the metadata date write-once.
+- **VG's EXIF extraction silently never worked** for months (every "capture date" was an mtime). Found only by
+  measuring production. For us: test the extractor against real files from the 25 GB before trusting any date, and
+  assert on a sample that recovered dates are not later than the file's mtime.
+- **`content_hash` (SHA-256) for dedupe** — VG added it after an audit had to guess by (size, w, h). We hash from day one.
+- **Tags: tri-state filter** (off / include / exclude; shift-click cycles; include = AND). Plus **`hidden_by_default`
+  per tag** — useful here for e.g. screenshots/receipts that should not clutter the timeline until asked for.
+- **Albums** with exclusive membership and manual ordering; a **sort that dissolves albums** (by dimensions) to spot duplicates.
+- **Per-asset text fields:** `title`, `description`, `author` (who took it, for other people's photos), `source_url`.
+  Yes: you can add text to any photo. Short `caption` and `title` live in the index; a longer markdown `note` too
+  (cap ~4 KB; larger goes to its own encrypted entry).
+- **Grid shows a derived thumb; lightbox shows the original.** Same split as ours.
+- **VG's own gallery-protection plan** (soft-delete trash, content hash, integrity check, offsite) was written after
+  a near-loss. Here: no hard delete of a promoted photo (Arweave is permanent anyway), an integrity check that every
+  index entry's Arweave id resolves, and a local trash for un-promoted deletes.
+
+### Whole-site long-term preservation (researched; sources are largely promotional, verify before paying)
+
+- **Arweave permaweb deploy**: `permaweb-deploy` / `@ar.io/deploy` upload the `build/` folder, create a manifest, and
+  can point an ArNS name at it. A 5–10 MB static site costs well under a dollar-scale amount by one ar.io guide.
+  It is a frozen snapshot, so deploy dated versions. The admin write path will not work there; that is fine for an archive.
+- **ArNS name**: can be permabought (price = fee + 20 years of annual fee, demand-scaled; short names are auctioned).
+  Check live price. Nobody can pay for a DNS domain beyond ~10 years, so `cwcorella.com` itself cannot be prepaid for a
+  century; the manifest transaction id is the durable address, an ArNS name is a friendlier alias.
+- **Independent copies** (OAIS-style redundancy): Arweave, the GitHub repo, the Cloudflare site, `archive.zip`, a local
+  cold copy (+ M-DISC), and the Internet Archive for the public pages. Crawl-based archive helps the "someone scrapes it" chance.
+- **Make 2095 survivable:** ship the decryptor with the capsule (dependency-free HTML/JS page + a plain-text format spec,
+  as `archive.zip`'s README already starts to do). The seal depends on drand's network still serving the round in 2095;
+  that is a single dependency worth a second sealed copy or a documented fallback. Prefer boring formats (JPEG/WebP,
+  JSON); keep the index schema versioned (`v`).
+
+### Open decisions (updated)
+
+1. Local staging format: folder + sidecar JSON, vs browser storage (OPFS/IndexedDB; 25 GB is at the edge of what browsers allow).
+2. Curation target size (sets the Arweave bill).
+3. Pay with card via Turbo vs AR tokens.
+4. People names in the index under a 2095 seal.
