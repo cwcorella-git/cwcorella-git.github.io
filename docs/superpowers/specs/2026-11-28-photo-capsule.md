@@ -160,7 +160,7 @@ Reuse the ideas, not the code: VG is Postgres + server queries; this is a client
 
 ### Open decisions (updated)
 
-1. Local staging format: folder + sidecar JSON, vs browser storage (OPFS/IndexedDB; 25 GB is at the edge of what browsers allow).
+1. ~~Local staging format~~ **Decided 2026-11-29: plain folder on disk + sidecar JSON per photo, read by a small local tool** (EXIF, SHA-256, tags, text). No browser storage.
 2. Curation target size (sets the Arweave bill).
 3. Pay with card via Turbo vs AR tokens.
 4. People names in the index under a 2095 seal.
