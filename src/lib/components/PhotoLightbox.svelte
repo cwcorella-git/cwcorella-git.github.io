@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { toast } from '$lib/admin/toast.svelte';
 	import { photoState } from '$lib/photos/photoState.svelte';
 	import { describeDate, formatBytes, SOURCE_LABEL, type PhotoEntry } from '$lib/photos/photosLogic';
@@ -138,6 +139,17 @@
 	const cameraText = (e: PhotoEntry) => [e.camera?.make, e.camera?.model, e.camera?.lens].filter(Boolean).join(' · ');
 	const title = (e: PhotoEntry) => e.title || e.caption || e.orig.name;
 	const where = (e: PhotoEntry) => e.ar ? 'sealed to Arweave' : e.source === 'container' ? 'in the container only · not on Arweave yet' : 'sealed capsule';
+
+	// One scrollbar, not two: while the lightbox is open the page behind must not scroll.
+	let locked = false;
+	const lock = (on: boolean) => {
+		if (on === locked || typeof document === 'undefined') return;
+		locked = on;
+		document.documentElement.style.overflow = on ? 'hidden' : '';
+		document.body.style.overflow = on ? 'hidden' : '';
+	};
+	$effect(() => { lock(!!current); });
+	onDestroy(() => lock(false));
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -253,7 +265,7 @@
 	.lb-pos { font-size: 0.7rem; letter-spacing: 0.1em; opacity: 0.7; }
 	.lb-btn { background: none; border: 1px solid rgba(255, 255, 255, 0.25); color: #eee; width: 2.75rem; height: 2.75rem; font-size: 1.2rem; border-radius: 3px; cursor: pointer; }
 	.lb-btn:disabled { opacity: 0.3; cursor: default; }
-	.lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+	.lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
 	.lb-img { flex: 0 0 auto; min-height: 45vh; display: grid; place-items: center; padding: 0 0.5rem; position: relative; }
 	.lb-img img { max-width: 100%; max-height: 70vh; object-fit: contain; }
 	.lb-img img.blur { filter: blur(2px); opacity: 0.85; }
@@ -290,6 +302,6 @@
 		.lb-body { flex-direction: row; overflow: hidden; }
 		.lb-img { flex: 1 1 62%; min-height: 0; }
 		.lb-img img { max-height: calc(100vh - 5rem); }
-		.lb-info { flex: 0 0 min(30rem, 38%); overflow-y: auto; margin: 0; }
+		.lb-info { flex: 0 0 min(30rem, 38%); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; }
 	}
 </style>
