@@ -99,6 +99,9 @@ async function loadCapsule() {
 	}
 }
 
+/** The sealer for the current admin key (the same one that opens the capsule). */
+export const getSealer = sealer;
+
 export const photoState = {
 	get entries() { return _entries; },
 	/** loading until both sources have answered; after that, errors are shown but never hide what did load. */
@@ -115,6 +118,12 @@ export const photoState = {
 
 	/** An uploaded (or re-uploaded) photo, shown at once. */
 	addUploaded(r: RawPhoto) { putRaw(r); },
+
+	/** A photo just sealed to Arweave: the container's record now carries the ids, and the capsule gains its entry. */
+	applyPromoted(raw: RawPhoto, capsuleEntry: PhotoEntry) {
+		putRaw(raw);
+		_capsule = [..._capsule.filter((e) => e.id !== capsuleEntry.id), { ...capsuleEntry, source: 'capsule' as const }];
+	},
 
 	async save(id: string, body: EditableUser) { putRaw(await containerApi.update(id, body)); },
 	async trash(id: string) {

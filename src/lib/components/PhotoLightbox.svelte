@@ -3,6 +3,11 @@
 	import { photoState } from '$lib/photos/photoState.svelte';
 	import { describeDate, formatBytes, SOURCE_LABEL, type PhotoEntry } from '$lib/photos/photosLogic';
 	import { formFromEntry, payloadFromForm, type EditForm } from '$lib/photos/containerLogic';
+	import { describeContainerError } from '$lib/photos/containerApi';
+	import { ApiError } from '$lib/library/api';
+	import { previewPromote, promotePhoto, type Preview, type Step } from '$lib/photos/promote';
+	import { browserDeps } from '$lib/photos/promoteDeps';
+	import { credits, dollars, usdFor } from '$lib/photos/promoteLogic';
 
 	// `flat` is the filtered timeline in order, so arrows walk what you are looking at.
 	let { flat, openId = $bindable(), onTag }: { flat: PhotoEntry[]; openId: string | null; onTag: (tag: string) => void } = $props();
@@ -24,6 +29,7 @@
 		if (heldUrl) { URL.revokeObjectURL(heldUrl); heldUrl = ''; }
 		fullUrl = ''; thumbUrl = '';
 		editing = false; confirming = false; formError = '';
+		promoteOpen = false; promoteError = '';
 		if (!e) { fullState = 'idle'; return; }
 		photoState.thumb(e.id, e.source ?? 'capsule').then((u) => { if (current?.id === e.id) thumbUrl = u; }).catch(() => {});
 		fullState = 'loading'; fullError = '';
@@ -92,6 +98,43 @@
 		} catch (err) { toast.error(err instanceof Error ? err.message : 'could not remove'); }
 	}
 
+	// ── promote to Arweave (container photos not yet sealed) ──
+	let promoteOpen = $state(false);
+	let preview = $state<Preview | null>(null);
+	let previewing = $state(false);
+	let promoting = $state(false);
+	let promoteStep = $state<Step | ''>('');
+	let promoteError = $state('');
+
+	const errText = (err: unknown) => (err instanceof Error && err.name !== 'Error' ? describeContainerError(err) : err instanceof Error ? err.message : String(err));
+
+	async function openPromote(e: PhotoEntry) {
+		promoteOpen = true; preview = null; promoteError = ''; previewing = true;
+		try { preview = await previewPromote(e, await browserDeps()); }
+		catch (err) {
+			// The photo routes exist on the live service before the Arweave routes do; say which one is missing.
+			promoteError = err instanceof ApiError && err.status === 404
+				? 'The library service does not have Arweave upload yet. It needs updating on the workstation first.'
+				: errText(err);
+		}
+		finally { previewing = false; }
+	}
+	async function doPromote(e: PhotoEntry) {
+		promoting = true; promoteError = '';
+		try {
+			const { entry, raw } = await promotePhoto(e, await browserDeps(), (s) => (promoteStep = s));
+			photoState.applyPromoted(raw, entry);
+			toast.success('sealed to Arweave');
+		} catch (err) { promoteError = errText(err); }
+		finally { promoting = false; promoteStep = ''; }
+	}
+	const canPromote = $derived(!!preview && preview.wallet.configured && preview.enough !== false && !promoting && !previewing);
+	const balanceNote = (p: Preview) => {
+		if (p.wallet.balanceWinc === undefined) return '';
+		const usd = dollars(usdFor(p.wallet.balanceWinc, { winc: p.winc, usd: p.usd }));
+		return `${credits(p.wallet.balanceWinc)} credits${usd ? ' ≈ ' + usd : ''}`;
+	};
+
 	const cameraText = (e: PhotoEntry) => [e.camera?.make, e.camera?.model, e.camera?.lens].filter(Boolean).join(' · ');
 	const title = (e: PhotoEntry) => e.title || e.caption || e.orig.name;
 	const where = (e: PhotoEntry) => e.ar ? 'sealed to Arweave' : e.source === 'container' ? 'in the container only · not on Arweave yet' : 'sealed capsule';
@@ -159,8 +202,34 @@
 					{#if current.gps}<p class="kv"><b>gps</b> {current.gps.lat}, {current.gps.lon}</p>{/if}
 					<p class="kv"><b>status</b> {where(current)}</p>
 					{#if current.ar}<p class="kv ids"><b>arweave</b> original <code>{current.ar.original}</code><br />display <code>{current.ar.display}</code></p>{/if}
+					{#if promoteOpen && !current.ar}
+						<div class="promo">
+							<h3>seal to Arweave</h3>
+							<p class="pnote">Your browser seals it with your content key; only that ciphertext is stored, permanently, on Arweave. Anyone can fetch the ciphertext, and it opens with your key, which itself opens to everyone on 2095-02-13. <b>This cannot be undone or deleted.</b></p>
+							{#if previewing}<p class="kv">checking the cost…</p>{/if}
+							{#if preview}
+								<p class="kv"><b>uploads</b> original {formatBytes(preview.sizes[0])} + viewing copy {formatBytes(preview.sizes[1])}</p>
+								{#if !preview.wallet.configured}
+									<p class="ferr">The Arweave wallet is not set up on the server yet, so nothing can be uploaded.</p>
+								{:else}
+									<p class="kv"><b>cost</b> {dollars(preview.usd) || '—'} · {credits(preview.winc)} credits</p>
+									<p class="kv"><b>balance</b> {balanceNote(preview) || 'unknown'}</p>
+									{#if preview.enough === false}
+										<p class="ferr">Not enough Turbo credits. Top up wallet <code>{preview.wallet.address}</code> at ardrive.io/turbo, then try again.</p>
+									{/if}
+								{/if}
+							{/if}
+							{#if promoteError}<p class="ferr">{promoteError}</p>{/if}
+							{#if promoting}<p class="kv"><b>working</b> {promoteStep}…</p>{/if}
+							<div class="btns">
+								<button class="btn warn" onclick={() => doPromote(current)} disabled={!canPromote}>{promoting ? 'working…' : 'seal and upload, permanently'}</button>
+								<button class="btn" onclick={() => (promoteOpen = false)} disabled={promoting}>cancel</button>
+							</div>
+						</div>
+					{/if}
 					<div class="btns">
 						{#if editable}<button class="btn" onclick={() => startEdit(current)}>edit details</button>{/if}
+						{#if editable && !current.ar && !promoteOpen}<button class="btn" onclick={() => openPromote(current)}>promote to arweave</button>{/if}
 						<button class="btn" onclick={() => downloadOriginal(current)} disabled={downloading}>{downloading ? 'fetching original…' : 'download original'}</button>
 						{#if editable}
 							{#if confirming}
@@ -203,6 +272,9 @@
 	code { font-size: 0.9em; word-break: break-all; }
 	.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0; }
 	.chip { border: 1px solid rgba(255, 255, 255, 0.3); background: none; color: #eee; border-radius: 2px; cursor: pointer; padding: 0.4rem 0.65rem; min-height: 2.2rem; font-family: var(--font-ui); font-size: 0.66rem; letter-spacing: 0.06em; }
+	.promo { margin-top: 1.2rem; padding: 0.9rem; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 3px; background: rgba(255, 255, 255, 0.04); }
+	.promo h3 { margin: 0 0 0.4rem; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 500; color: #fff; }
+	.pnote { font-size: 0.74rem; line-height: 1.5; opacity: 0.8; margin: 0 0 0.6rem; }
 	.btns { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 	.btn { background: none; border: 1px solid rgba(255, 255, 255, 0.3); color: #eee; border-radius: 3px; cursor: pointer; padding: 0.55rem 0.8rem; min-height: 2.5rem; font-family: var(--font-ui); font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; }
 	.btn:disabled { opacity: 0.5; cursor: default; }

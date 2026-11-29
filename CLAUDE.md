@@ -38,8 +38,11 @@ in a private container served by the same `library-api` (routes `/photos*`, `bac
 
 Same containment as `/library`: admin-gated (the page bounces non-admins; every API route needs the operator bearer
 token); public pages have no dependency on it; if the service is down or not yet updated, `/photos` says so and still
-shows the sealed capsule. Nothing from the container is committed to this repo. **Promoting** a photo (seal with the
-content key, upload to Arweave) is a separate browser-side step that does not exist yet: the service never sees the key.
+shows the sealed capsule. Nothing from the container is committed to this repo until a photo is **promoted**: the
+page seals it with the content key in the browser, sends only that ciphertext to the service (`/photos/{id}/arweave/*`),
+which uploads it to Arweave with a wallet kept on the server (`tools/arweave`, ArDrive Turbo; its SDK and dependencies are
+deliberately NOT in this site's `package.json`: they add ~24 audit warnings, 3 critical). The service never sees the key,
+and refuses anything that is not sealed (CWP1). Then the page commits the sealed thumbnail and index shard here.
 Spec: `docs/superpowers/specs/2026-11-28-photo-capsule.md`.
 
 ## Stack

@@ -6,6 +6,13 @@ function toBase64(str: string): string {
 	return btoa(unescape(encodeURIComponent(str)));
 }
 
+/** Base64 of raw bytes (binary files like a thumbnail), as opposed to toBase64, which encodes a UTF-8 string. */
+export function bytesToBase64(bytes: Uint8Array): string {
+	let bin = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(bin);
+}
+
 function fromBase64(b64: string): string {
 	return decodeURIComponent(escape(atob(b64)));
 }
@@ -29,6 +36,19 @@ export async function getFile(pat: string, path: string): Promise<{ content: str
 	// data.content is base64, may have newlines
 	const content = fromBase64(data.content.replace(/\n/g, ''));
 	return { content, sha: data.sha };
+}
+
+/**
+ * A file's text, or null if it does not exist. Uses the raw media type, which (unlike the default
+ * contents response) returns files over 1 MB: an encrypted photo index shard can exceed that.
+ */
+export async function getRawFile(pat: string, path: string): Promise<string | null> {
+	const res = await fetch(`${API}/repos/${REPO}/contents/${path}`, {
+		headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github.raw+json' }
+	});
+	if (res.status === 404) return null;
+	if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);
+	return res.text();
 }
 
 export async function putFile(
@@ -72,7 +92,7 @@ export async function putFile(
 
 export async function commitFiles(
 	pat: string,
-	updates: { path: string; content: string }[],
+	updates: { path: string; content: string | Uint8Array }[],
 	message: string,
 	deletions: string[] = []
 ): Promise<void> {
@@ -97,7 +117,7 @@ export async function commitFiles(
 	const blobShas = await Promise.all(updates.map(async ({ content }) => {
 		const res = await fetch(`${API}/repos/${REPO}/git/blobs`, {
 			method: 'POST', headers,
-			body: JSON.stringify({ content: toBase64(content), encoding: 'base64' })
+			body: JSON.stringify({ content: typeof content === 'string' ? toBase64(content) : bytesToBase64(content), encoding: 'base64' })
 		});
 		if (!res.ok) throw new Error(`Failed to create blob: ${res.status}`);
 		return (await res.json()).sha as string;

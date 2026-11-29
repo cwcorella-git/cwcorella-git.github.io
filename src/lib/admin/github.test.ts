@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { validatePAT, getFile, putFile } from './github.js';
+import { validatePAT, getFile, putFile, getRawFile, commitFiles, bytesToBase64 } from './github.js';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -237,5 +237,55 @@ describe('putFile', () => {
 		const body = JSON.parse(options.body);
 		// Decode the base64 content back and verify it matches
 		expect(fromBase64(body.content)).toBe(plainContent);
+	});
+});
+
+
+describe('bytesToBase64', () => {
+	it('encodes raw bytes exactly, including values a UTF-8 string path would corrupt', () => {
+		const bytes = Uint8Array.from([0, 1, 127, 128, 200, 255, 0xc3, 0x28]);
+		expect(Uint8Array.from(atob(bytesToBase64(bytes)), (c) => c.charCodeAt(0))).toEqual(bytes);
+	});
+	it('handles inputs larger than one chunk', () => {
+		const big = new Uint8Array(100_000).map((_, i) => i % 256);
+		expect(Uint8Array.from(atob(bytesToBase64(big)), (c) => c.charCodeAt(0))).toEqual(big);
+	});
+});
+
+describe('getRawFile', () => {
+	it('asks for the raw media type and returns the text', async () => {
+		const f = vi.fn().mockResolvedValue(new Response('{"iv":"x"}', { status: 200 }));
+		vi.stubGlobal('fetch', f);
+		expect(await getRawFile('pat', 'a/b.enc')).toBe('{"iv":"x"}');
+		expect((f.mock.calls[0][1] as RequestInit & { headers: Record<string, string> }).headers.Accept).toBe('application/vnd.github.raw+json');
+	});
+	it('returns null for a missing file and throws for other errors', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 404 })));
+		expect(await getRawFile('pat', 'x')).toBeNull();
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 500 })));
+		await expect(getRawFile('pat', 'x')).rejects.toThrow('500');
+	});
+});
+
+describe('commitFiles with a binary file', () => {
+	it('sends the thumbnail bytes unchanged and text files as UTF-8', async () => {
+		const blobs: { content: string; encoding: string }[] = [];
+		const f = vi.fn(async (url: string, init?: RequestInit) => {
+			const u = String(url);
+			const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200 });
+			if (u.endsWith('/git/ref/heads/main')) return json({ object: { sha: 'H' } });
+			if (u.endsWith('/git/commits/H')) return json({ tree: { sha: 'T' } });
+			if (u.endsWith('/git/blobs')) { blobs.push(JSON.parse(String(init?.body))); return json({ sha: 'B' + blobs.length }); }
+			if (u.endsWith('/git/trees')) return json({ sha: 'T2' });
+			if (u.endsWith('/git/commits')) return json({ sha: 'C2' });
+			if (u.endsWith('/git/refs/heads/main')) return json({});
+			return new Response('', { status: 404 });
+		});
+		vi.stubGlobal('fetch', f);
+		const thumb = Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 255, 128]);
+		await commitFiles('pat', [{ path: 't/a.bin', content: thumb }, { path: 'i.enc', content: 'héllo' }], 'm');
+		expect(blobs).toHaveLength(2);
+		expect(Uint8Array.from(atob(blobs[0].content), (c) => c.charCodeAt(0))).toEqual(thumb);
+		expect(decodeURIComponent(escape(atob(blobs[1].content)))).toBe('héllo');
 	});
 });

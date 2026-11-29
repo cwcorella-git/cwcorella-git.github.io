@@ -246,3 +246,41 @@ Found and fixed: a re-drop being silently ignored; jump-to-year landing 10,000 p
 **NOT verified:** the live service (not deployed yet at the time of writing); HEIC/RAW uploads through the browser; real photos;
 multi-GB uploads and phone upload on a flaky connection (no resume: a failed upload restarts); Safari/Firefox; promoting from the
 container to Arweave (not built); concurrent uploads of the same new photo from two tabs (the lock covers it, untested).
+
+---
+
+## Built 2026-11-29: the promote button (container -> sealed capsule)
+
+In the lightbox, a container photo that is not yet on Arweave has **promote to arweave**. It opens a panel that fetches the
+cost first and uploads nothing until confirmed: sealed sizes, cost in dollars and credits, Turbo balance, a plain statement that it
+is permanent, public ciphertext, and opens to everyone on 2095-02-13.
+
+**Where the upload runs (the operator's call, 2026-11-29): the workstation service, not the browser.** Adding the Turbo SDK to the
+site pulled in the Ethereum and Solana stacks: `npm audit` went 6 -> 30 (3 critical, 8 high, all in elliptic-curve code Arweave's RSA
+signing never touches). It lives instead in `library-api/tools/arweave` with the wallet on the server; the browser never holds a wallet.
+
+**Flow** (`src/lib/photos/promote.ts`, dependencies injected so it is tested with fakes):
+fetch original/display/thumb from the container -> check the original's SHA-256 -> seal all three in the browser (CWP1) ->
+`POST /photos/{id}/arweave/original|display` (service uploads, returns the Arweave id) -> read the manifest and the year's shard
+**from the repo via the GitHub API** (the deployed site lags a push) -> merge -> commit thumb + shard + manifest in one commit ->
+`PUT /photos/{id}/promoted`. The container is told last.
+
+**Safety properties, each pinned by a test and a mutation check:** the service refuses non-CWP1 bodies before the tool runs (a
+plaintext photo can never reach a permanent public network); uploads are recorded per (photo, kind) so any retry returns the same
+id and spends nothing; an index that cannot be opened with the current key is never overwritten; a damaged container copy is never
+uploaded; nothing is recorded until both uploads succeed; a failure at any later step is retryable.
+
+**Real price, measured against Turbo's live API with a throwaway wallet (no upload): $44.88 per GiB** (13,390,345,263,646 winc), so a
+5 MB photo with its viewing copy is about $0.24 and all 25 GB would be roughly $1,100. This replaces the earlier $21-33 estimate from
+web searches. Curation matters.
+
+**Verified:** 11 service tests (+16 earlier), 12 promote-flow tests + 4 helper tests, 3 GitHub-client tests (binary, >1 MB raw read);
+end to end in headless Chrome against the real service with a stand-in for only the final Turbo call and a recording GitHub mock:
+31 checks, including decrypting every committed file with the key (thumb is a real WebP, shard has the record and Arweave ids, no
+title/tag/file name readable), the second photo joining the shard, wrong-key refusal with a free retry, wallet-not-set-up,
+insufficient-credits and missing-token messages. The Node tool's `price` and `status` were run against the real Turbo network.
+
+**NOT verified:** an actual upload to Arweave (no funds were spent: `upload` is only exercised through the stand-in); that a
+promoted file is retrievable from a gateway; the live deployment (server code is pushed, **not deployed**: it needs `npm install` in
+`tools/arweave`, a funded wallet, and two env vars); HEIC/RAW photos through promote; very large originals in browser memory; two
+promotions at once from two tabs (each rewrites the same shard from the repo; the last commit would win).

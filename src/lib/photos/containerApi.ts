@@ -65,6 +65,23 @@ export const containerApi = {
 	async fileBlob(id: string, kind: 'thumb' | 'display' | 'original', signal?: AbortSignal): Promise<Blob> {
 		return (await call(`/photos/${id}/${kind}`, { signal })).blob();
 	},
+	async bytes(id: string, kind: 'thumb' | 'display' | 'original'): Promise<Uint8Array> {
+		return new Uint8Array(await (await containerApi.fileBlob(id, kind)).arrayBuffer());
+	},
+	/** Sealed (CWP1) ciphertext to Arweave via the service. The service refuses anything else, and remembers
+	 * what it already uploaded per photo, so asking again returns the same id and spends nothing. */
+	async uploadSealed(id: string, kind: 'original' | 'display', bytes: Uint8Array): Promise<{ id: string; reused: boolean }> {
+		return (await call(`/photos/${id}/arweave/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as BodyInit })).json();
+	},
+	async markPromoted(id: string, ids: { display: string; original: string }): Promise<RawPhoto> {
+		return (await call(`/photos/${id}/promoted`, { method: 'PUT', ...json(ids) })).json();
+	},
+	async arweavePrice(sizes: number[]): Promise<{ winc: string; usd: number | null }> {
+		return (await call('/arweave/price', { method: 'POST', ...json({ sizes }) })).json();
+	},
+	async arweaveStatus(): Promise<{ configured: boolean; address?: string; balanceWinc?: string }> {
+		return (await call('/arweave/status')).json();
+	},
 	/** Raw body upload with progress. XHR, because fetch cannot report upload progress. */
 	upload(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<{ photo: RawPhoto; duplicate: boolean }> {
 		return new Promise((resolve, reject) => {

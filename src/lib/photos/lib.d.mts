@@ -10,3 +10,5 @@ export function resolveDate(a: {
 	fileName?: { taken: string; precision: Precision } | null; mtimeMs?: number | null;
 }): { taken: string | null; precision: Precision | null; dateSource: 'manual' | 'exif' | 'filename' | 'unknown'; warnings: string[] };
 export const cleanTags: (list: string[]) => string[];
+/** The index shard a photo lives in: its year, or "undated". */
+export const shardKey: (taken: string | null | undefined) => string;
