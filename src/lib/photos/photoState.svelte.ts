@@ -1,8 +1,11 @@
-// Loading and decrypting the photo capsule in the browser. Everything is decrypted here, with the
-// admin's content key; the server only ever holds ciphertext. Format: src/lib/photos/seal.mjs.
+// What the /photos page shows: the private container (library-api, editable, full quality) merged
+// with the sealed capsule (repo index + Arweave, read-only). A photo promoted from the container
+// appears once, as the container's copy with its Arweave ids attached.
 import { adminState } from '$lib/admin/state.svelte';
 import { makeSealer, type Sealer } from './seal.mjs';
 import type { PhotoEntry } from './photosLogic';
+import { containerApi, describeContainerError } from './containerApi';
+import { containerToEntry, type RawPhoto, type EditableUser } from './containerLogic';
 
 const BASE = '/docs/private/photos';
 // Arweave gateways, tried in order. Data on Arweave is public ciphertext: any gateway can serve it.
@@ -34,9 +37,20 @@ export async function fetchArweave(txid: string, signal?: AbortSignal): Promise<
 	throw new Error(last);
 }
 
-let _status = $state<'idle' | 'loading' | 'ready' | 'empty' | 'error'>('idle');
-let _error = $state('');
-let _entries = $state<PhotoEntry[]>([]);
+type Part = 'idle' | 'loading' | 'ready' | 'error';
+let _container = $state<PhotoEntry[]>([]);
+let _containerState = $state<Part>('idle');
+let _containerError = $state('');
+let _capsule = $state<PhotoEntry[]>([]);
+let _capsuleState = $state<Part>('idle');
+let _capsuleError = $state('');
+// The container's raw records, kept so an edit form can show the manual date separately from the resolved one.
+let _raw = $state<Record<string, RawPhoto>>({});
+
+const _entries = $derived.by(() => {
+	const have = new Set(_container.map((e) => e.id));
+	return [..._container, ..._capsule.filter((e) => !have.has(e.id))];
+});
 
 const thumbs = new Map<string, Promise<string>>();
 let active = 0;
@@ -44,65 +58,112 @@ const waiting: (() => void)[] = [];
 const slot = async () => { if (active >= THUMB_CONCURRENCY) await new Promise<void>((r) => waiting.push(r)); active++; };
 const release = () => { active--; waiting.shift()?.(); };
 
+function putRaw(r: RawPhoto) {
+	_raw = { ..._raw, [r.id]: r };
+	const e = containerToEntry(r);
+	const i = _container.findIndex((x) => x.id === r.id);
+	_container = i < 0 ? [..._container, e] : _container.map((x, k) => (k === i ? e : x));
+}
+
+async function loadContainer() {
+	_containerState = 'loading'; _containerError = '';
+	try {
+		const rows = await containerApi.list();
+		_raw = Object.fromEntries(rows.map((r) => [r.id, r]));
+		_container = rows.map(containerToEntry);
+		_containerState = 'ready';
+	} catch (e) {
+		_containerError = describeContainerError(e);
+		_containerState = 'error';
+	}
+}
+
+async function loadCapsule() {
+	_capsuleState = 'loading'; _capsuleError = '';
+	try {
+		const s = await sealer();
+		const mres = await fetch(`${BASE}/manifest.enc`);
+		if (mres.status === 404) { _capsule = []; _capsuleState = 'ready'; return; }
+		if (!mres.ok) throw new Error(`manifest: HTTP ${mres.status}`);
+		const manifest = JSON.parse(await s.openDoc(await mres.json())) as { shards: { key: string }[] };
+		const lists = await Promise.all(manifest.shards.map(async ({ key }) => {
+			const r = await fetch(`${BASE}/index-${key}.enc`);
+			if (!r.ok) throw new Error(`index-${key}: HTTP ${r.status}`);
+			return JSON.parse(await s.openDoc(await r.json())) as PhotoEntry[];
+		}));
+		_capsule = lists.flat().map((e) => ({ ...e, source: 'capsule' as const }));
+		_capsuleState = 'ready';
+	} catch (e) {
+		_capsuleError = e instanceof Error && e.name === 'OperationError' ? 'Incorrect content key for the sealed capsule.' : e instanceof Error ? e.message : 'failed to load the sealed capsule';
+		_capsuleState = 'error';
+	}
+}
+
 export const photoState = {
-	get status() { return _status; },
-	get error() { return _error; },
 	get entries() { return _entries; },
+	/** loading until both sources have answered; after that, errors are shown but never hide what did load. */
+	get loading() { return _containerState === 'idle' || _containerState === 'loading' || _capsuleState === 'idle' || _capsuleState === 'loading'; },
+	get started() { return _containerState !== 'idle' || _capsuleState !== 'idle'; },
+	get containerError() { return _containerError; },
+	get capsuleError() { return _capsuleError; },
+	get containerOk() { return _containerState === 'ready'; },
 
 	async load() {
-		_status = 'loading'; _error = '';
-		try {
-			const s = await sealer();
-			const mres = await fetch(`${BASE}/manifest.enc`);
-			if (mres.status === 404) { _entries = []; _status = 'empty'; return; }
-			if (!mres.ok) throw new Error(`manifest: HTTP ${mres.status}`);
-			const manifest = JSON.parse(await s.openDoc(await mres.json())) as { shards: { key: string }[] };
-			const lists = await Promise.all(manifest.shards.map(async ({ key }) => {
-				const r = await fetch(`${BASE}/index-${key}.enc`);
-				if (!r.ok) throw new Error(`index-${key}: HTTP ${r.status}`);
-				return JSON.parse(await s.openDoc(await r.json())) as PhotoEntry[];
-			}));
-			_entries = lists.flat();
-			_status = _entries.length ? 'ready' : 'empty';
-		} catch (e) {
-			_error = e instanceof Error && e.name === 'OperationError' ? 'Incorrect content key.' : e instanceof Error ? e.message : 'failed to load photos';
-			_status = 'error';
-		}
+		await Promise.all([loadContainer(), loadCapsule()]);
+	},
+	raw(id: string): RawPhoto | undefined { return _raw[id]; },
+
+	/** An uploaded (or re-uploaded) photo, shown at once. */
+	addUploaded(r: RawPhoto) { putRaw(r); },
+
+	async save(id: string, body: EditableUser) { putRaw(await containerApi.update(id, body)); },
+	async trash(id: string) {
+		await containerApi.trash(id);
+		_container = _container.filter((e) => e.id !== id);
+		const { [id]: _gone, ...rest } = _raw; _raw = rest;
 	},
 
-	/** Blob URL of a decrypted thumbnail; cached, and at most a few in flight. */
-	thumb(id: string): Promise<string> {
-		let p = thumbs.get(id);
+	/** Blob URL of a decrypted/served thumbnail; cached, and at most a few in flight. */
+	thumb(id: string, source: 'container' | 'capsule' = 'capsule'): Promise<string> {
+		const key = source + ':' + id;
+		let p = thumbs.get(key);
 		if (!p) {
 			p = (async () => {
 				await slot();
 				try {
+					if (source === 'container') return URL.createObjectURL(await containerApi.fileBlob(id, 'thumb'));
 					const s = await sealer();
 					const img = await s.open(await getBytes(`${BASE}/t/${id}.bin`));
 					return URL.createObjectURL(new Blob([img as BlobPart], { type: 'image/webp' }));
 				} finally { release(); }
 			})();
-			p.catch(() => thumbs.delete(id));
-			thumbs.set(id, p);
+			p.catch(() => thumbs.delete(key));
+			thumbs.set(key, p);
 		}
 		return p;
 	},
 
-	/** Decrypted display copy, from Arweave. */
+	/** The viewing copy: from the container if it has one there, else decrypted from Arweave. */
 	async display(e: PhotoEntry, signal?: AbortSignal): Promise<string> {
+		if (e.source === 'container') return URL.createObjectURL(await containerApi.fileBlob(e.id, 'display', signal));
+		if (!e.ar) throw new Error('no viewing copy');
 		const s = await sealer();
 		const img = await s.open(await fetchArweave(e.ar.display, signal));
 		return URL.createObjectURL(new Blob([img as BlobPart], { type: 'image/webp' }));
 	},
 
-	/** Decrypted original, byte-for-byte, checked against the SHA-256 recorded at promotion. */
+	/** The original, byte-for-byte, checked against its recorded SHA-256. */
 	async original(e: PhotoEntry): Promise<Uint8Array> {
-		const s = await sealer();
-		const bytes = await s.open(await fetchArweave(e.ar.original));
+		let bytes: Uint8Array;
+		if (e.source === 'container') bytes = new Uint8Array(await (await containerApi.fileBlob(e.id, 'original')).arrayBuffer());
+		else {
+			if (!e.ar) throw new Error('no original');
+			bytes = await (await sealer()).open(await fetchArweave(e.ar.original));
+		}
 		const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource))].map((b) => b.toString(16).padStart(2, '0')).join('');
-		if (hash !== e.orig.sha256) throw new Error('the decrypted original does not match its recorded hash');
+		if (hash !== e.orig.sha256) throw new Error('the original does not match its recorded hash');
 		return bytes;
 	},
 
-	clear() { _entries = []; _status = 'idle'; _error = ''; }
+	clear() { _container = []; _capsule = []; _raw = {}; _containerState = 'idle'; _capsuleState = 'idle'; _containerError = ''; _capsuleError = ''; }
 };

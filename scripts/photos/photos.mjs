@@ -19,7 +19,7 @@ import { join, resolve, basename, relative } from 'node:path';
 import { load, save, walk, sidecarPath } from './store.mjs';
 import {
 	SCHEMA, isPhotoName, parseExifDate, dateFromFilename, parseManualDate, mergeSidecar, cleanTags, matchesFilter, effective
-} from './lib.mjs';
+} from '../../src/lib/photos/lib.mjs';
 
 const sha256 = (file) =>
 	new Promise((res, rej) => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, type PhotoEntry } from './photosLogic';
+import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, type PhotoEntry } from './photosLogic';
 
 const mk = (id: string, taken: string | null, precision: PhotoEntry['precision'], over: Partial<PhotoEntry> = {}): PhotoEntry => ({
 	v: 1, id, taken, precision, dateSource: taken ? 'exif' : 'unknown', title: '', caption: '', note: '', tags: [], people: [], album: '', place: '',
@@ -85,5 +85,30 @@ describe('describeDate', () => {
 		expect(describeDate(C)).toBe('Jul 1998');
 		expect(describeDate(D)).toBe('1998');
 		expect(describeDate(E)).toBe('undated');
+	});
+});
+
+describe('infinite scroll windowing', () => {
+	const many = Array.from({ length: 10 }, (_, i) => mk('m' + i, `2019-0${(i % 3) + 1}-0${(i % 9) + 1}`, 'day'));
+	const g = groupTimeline(many, true);
+	const count = (gs: ReturnType<typeof limitGroups>) => gs.reduce((n, y) => n + y.months.reduce((k, m) => k + m.items.length, 0), 0);
+	it('cuts to exactly max photos, in timeline order, without empty sections', () => {
+		for (const max of [0, 1, 4, 10, 99]) {
+			const w = limitGroups(g, max);
+			expect(count(w)).toBe(Math.min(max, 10));
+			expect(w.every((y) => y.months.length > 0 && y.months.every((m) => m.items.length > 0))).toBe(true);
+		}
+		expect(ids(limitGroups(g, 3).flatMap((y) => y.months.flatMap((m) => m.items)))).toEqual(
+			ids(g.flatMap((y) => y.months.flatMap((m) => m.items))).slice(0, 3));
+	});
+	it('does not mutate the full grouping', () => {
+		limitGroups(g, 2);
+		expect(count(g)).toBe(10);
+	});
+	it('photosThrough says how much a jump to a year must render', () => {
+		const gg = groupTimeline(ALL, true);
+		expect(photosThrough(gg, '2019')).toBe(2);
+		expect(photosThrough(gg, '1998')).toBe(4);
+		expect(photosThrough(gg, 'undated')).toBe(5);
 	});
 });

@@ -16,9 +16,12 @@ export interface PhotoEntry {
 	gps: { lat: number; lon: number } | null;
 	camera: { make: string | null; model: string | null; lens: string | null } | null;
 	orig: { name: string; bytes: number; width: number | null; height: number | null; sha256: string };
-	ar: { display: string; original: string };
-	sizes: { display: number; thumb: number };
+	/** Arweave ids once promoted (sealed + timelocked); null while the photo is only in the container. */
+	ar: { display: string; original: string } | null;
+	sizes?: { display: number; thumb: number };
 	added: string;
+	/** Where the bytes live: the private container (editable) or the sealed capsule (read-only). */
+	source?: 'container' | 'capsule';
 }
 
 // ── filtering (tri-state tags as on the VG gallery: off -> include -> exclude -> off) ──
@@ -123,3 +126,29 @@ export const SOURCE_LABEL: Record<DateSource, string> = {
 };
 
 export const formatBytes = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+
+// ── infinite scroll: render the timeline in chunks ──
+/** The first `max` photos of the timeline, whole-group aware: sections keep their counts, items are cut. */
+export function limitGroups(groups: YearGroup[], max: number): YearGroup[] {
+	let left = max;
+	const out: YearGroup[] = [];
+	for (const y of groups) {
+		if (left <= 0) break;
+		const months: MonthGroup[] = [];
+		for (const m of y.months) {
+			if (left <= 0) break;
+			const items = m.items.slice(0, left);
+			left -= items.length;
+			months.push({ ...m, items });
+		}
+		out.push({ ...y, months });
+	}
+	return out;
+}
+
+/** How many photos come before the end of the group with this key: what a "jump to year" must render. */
+export function photosThrough(groups: YearGroup[], key: string): number {
+	let n = 0;
+	for (const y of groups) { n += y.count; if (y.key === key) return n; }
+	return n;
+}

@@ -1,0 +1,223 @@
+<script lang="ts">
+	import { toast } from '$lib/admin/toast.svelte';
+	import { photoState } from '$lib/photos/photoState.svelte';
+	import { describeDate, formatBytes, SOURCE_LABEL, type PhotoEntry } from '$lib/photos/photosLogic';
+	import { formFromEntry, payloadFromForm, type EditForm } from '$lib/photos/containerLogic';
+
+	// `flat` is the filtered timeline in order, so arrows walk what you are looking at.
+	let { flat, openId = $bindable(), onTag }: { flat: PhotoEntry[]; openId: string | null; onTag: (tag: string) => void } = $props();
+
+	const openIndex = $derived(openId ? flat.findIndex((e) => e.id === openId) : -1);
+	const current = $derived<PhotoEntry | null>(openIndex >= 0 ? flat[openIndex] : null);
+	const editable = $derived(current?.source === 'container');
+
+	let fullUrl = $state('');
+	let fullState = $state<'idle' | 'loading' | 'error'>('idle');
+	let fullError = $state('');
+	let thumbUrl = $state('');
+	let heldUrl = ''; // plain (not $state): the effect below must not depend on what it writes
+	let ctl: AbortController | null = null;
+
+	$effect(() => {
+		const e = current;
+		ctl?.abort();
+		if (heldUrl) { URL.revokeObjectURL(heldUrl); heldUrl = ''; }
+		fullUrl = ''; thumbUrl = '';
+		editing = false; confirming = false; formError = '';
+		if (!e) { fullState = 'idle'; return; }
+		photoState.thumb(e.id, e.source ?? 'capsule').then((u) => { if (current?.id === e.id) thumbUrl = u; }).catch(() => {});
+		fullState = 'loading'; fullError = '';
+		const mine = (ctl = new AbortController());
+		photoState.display(e, mine.signal).then(
+			(u) => { if (mine.signal.aborted) URL.revokeObjectURL(u); else { heldUrl = u; fullUrl = u; fullState = 'idle'; } },
+			(err) => { if (!mine.signal.aborted) { fullState = 'error'; fullError = err instanceof Error ? err.message : String(err); } }
+		);
+		return () => mine.abort();
+	});
+
+	function step(d: number) {
+		const n = flat[openIndex + d];
+		if (n) openId = n.id;
+	}
+	function onKey(ev: KeyboardEvent) {
+		if (!openId) return;
+		const typing = ev.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName);
+		if (ev.key === 'Escape') { if (editing) editing = false; else openId = null; }
+		else if (!typing && ev.key === 'ArrowRight') step(1);
+		else if (!typing && ev.key === 'ArrowLeft') step(-1);
+	}
+
+	let downloading = $state(false);
+	async function downloadOriginal(e: PhotoEntry) {
+		downloading = true;
+		try {
+			const bytes = await photoState.original(e);
+			const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
+			const a = document.createElement('a');
+			a.href = url; a.download = e.orig.name; a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 10_000);
+		} catch (err) {
+			toast.error(err instanceof Error ? err.message : 'download failed');
+		} finally { downloading = false; }
+	}
+
+	// ── editing (container photos only) ──
+	let editing = $state(false);
+	let form = $state<EditForm | null>(null);
+	let formError = $state('');
+	let saving = $state(false);
+	let confirming = $state(false);
+
+	function startEdit(e: PhotoEntry) {
+		form = formFromEntry(e, photoState.raw(e.id)?.user?.manualDate);
+		formError = ''; editing = true;
+	}
+	async function save(e: PhotoEntry) {
+		if (!form) return;
+		const p = payloadFromForm(form);
+		if (!p.ok) { formError = p.error; return; }
+		saving = true; formError = '';
+		try { await photoState.save(e.id, p.body); editing = false; toast.success('saved'); }
+		catch (err) { formError = err instanceof Error ? err.message : 'save failed'; }
+		finally { saving = false; }
+	}
+	async function trash(e: PhotoEntry) {
+		try {
+			const at = openIndex;
+			await photoState.trash(e.id);
+			toast.success('moved to the container trash (the file is kept)');
+			// stay in place: the next photo slides into this index, else close
+			const next = flat[at + 1] ?? flat[at - 1];
+			openId = next && next.id !== e.id ? next.id : null;
+		} catch (err) { toast.error(err instanceof Error ? err.message : 'could not remove'); }
+	}
+
+	const cameraText = (e: PhotoEntry) => [e.camera?.make, e.camera?.model, e.camera?.lens].filter(Boolean).join(' · ');
+	const title = (e: PhotoEntry) => e.title || e.caption || e.orig.name;
+	const where = (e: PhotoEntry) => e.ar ? 'sealed to Arweave' : e.source === 'container' ? 'in the container only · not on Arweave yet' : 'sealed capsule';
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if current}
+	<div class="lb" role="dialog" aria-modal="true" aria-label="photo">
+		<div class="lb-top">
+			<button class="lb-btn" onclick={() => (openId = null)} aria-label="close">✕</button>
+			<span class="lb-pos">{openIndex + 1} / {flat.length}</span>
+			<span class="lb-sp"></span>
+			<button class="lb-btn" onclick={() => step(-1)} disabled={openIndex <= 0} aria-label="previous">‹</button>
+			<button class="lb-btn" onclick={() => step(1)} disabled={openIndex >= flat.length - 1} aria-label="next">›</button>
+		</div>
+		<div class="lb-body">
+			<div class="lb-img">
+				{#if fullUrl}
+					<img src={fullUrl} alt={title(current)} />
+				{:else if thumbUrl}
+					<img src={thumbUrl} alt={title(current)} class="blur" />
+				{/if}
+				{#if fullState === 'loading'}<p class="lb-note">loading full copy…</p>{/if}
+				{#if fullState === 'error'}<p class="lb-note err">full copy unavailable: {fullError}</p>{/if}
+			</div>
+			<aside class="lb-info">
+				{#if editing && form}
+					<h2>edit</h2>
+					<label>title <input bind:value={form.title} maxlength="200" /></label>
+					<label>caption <input bind:value={form.caption} maxlength="500" /></label>
+					<label>note <textarea rows="5" bind:value={form.note} maxlength="8000"></textarea></label>
+					<label>tags <span class="hint">comma separated</span> <input bind:value={form.tags} placeholder="family, lake, 1998" /></label>
+					<label>people <span class="hint">comma separated</span> <input bind:value={form.people} /></label>
+					<label>album <input bind:value={form.album} /></label>
+					<label>place <input bind:value={form.place} /></label>
+					<label>date <span class="hint">1998 · 1998-07 · 1998-07-04 · empty = use the camera/file date</span> <input bind:value={form.date} placeholder="1998-07" /></label>
+					<label>by <span class="hint">who took it, if not you</span> <input bind:value={form.author} /></label>
+					<label>source link <input bind:value={form.sourceUrl} placeholder="https://" /></label>
+					<label class="check"><input type="checkbox" bind:checked={form.favorite} /> favourite</label>
+					{#if formError}<p class="ferr">{formError}</p>{/if}
+					<div class="btns">
+						<button class="btn" onclick={() => save(current)} disabled={saving}>{saving ? 'saving…' : 'save'}</button>
+						<button class="btn" onclick={() => (editing = false)} disabled={saving}>cancel</button>
+					</div>
+				{:else}
+					<h2>{title(current)}</h2>
+					<p class="when">{describeDate(current)} <span class="src">{SOURCE_LABEL[current.dateSource]}{current.precision && current.precision !== 'exact' ? ` · ${current.precision} precision` : ''}</span></p>
+					{#if current.caption && current.title}<p class="caption">{current.caption}</p>{/if}
+					{#if current.note}<p class="note">{current.note}</p>{/if}
+					{#if current.place}<p class="kv"><b>place</b> {current.place}</p>{/if}
+					{#if current.people.length}<p class="kv"><b>people</b> {current.people.join(', ')}</p>{/if}
+					{#if current.album}<p class="kv"><b>album</b> {current.album}</p>{/if}
+					{#if current.author}<p class="kv"><b>by</b> {current.author}</p>{/if}
+					{#if current.sourceUrl}<p class="kv"><b>source</b> <a href={current.sourceUrl} target="_blank" rel="noopener noreferrer">{current.sourceUrl}</a></p>{/if}
+					{#if current.tags.length}
+						<div class="chips">
+							{#each current.tags as t (t)}
+								<button class="chip" onclick={() => { onTag(t); openId = null; }}>{t}</button>
+							{/each}
+						</div>
+					{/if}
+					{#if cameraText(current)}<p class="kv"><b>camera</b> {cameraText(current)}</p>{/if}
+					<p class="kv"><b>original</b> {current.orig.name}{current.orig.width ? ` · ${current.orig.width}×${current.orig.height}` : ''} · {formatBytes(current.orig.bytes)}</p>
+					{#if current.gps}<p class="kv"><b>gps</b> {current.gps.lat}, {current.gps.lon}</p>{/if}
+					<p class="kv"><b>status</b> {where(current)}</p>
+					{#if current.ar}<p class="kv ids"><b>arweave</b> original <code>{current.ar.original}</code><br />display <code>{current.ar.display}</code></p>{/if}
+					<div class="btns">
+						{#if editable}<button class="btn" onclick={() => startEdit(current)}>edit details</button>{/if}
+						<button class="btn" onclick={() => downloadOriginal(current)} disabled={downloading}>{downloading ? 'fetching original…' : 'download original'}</button>
+						{#if editable}
+							{#if confirming}
+								<button class="btn warn" onclick={() => trash(current)}>yes, move to trash</button>
+								<button class="btn" onclick={() => (confirming = false)}>no</button>
+							{:else}
+								<button class="btn" onclick={() => (confirming = true)}>trash</button>
+							{/if}
+						{/if}
+					</div>
+				{/if}
+			</aside>
+		</div>
+	</div>
+{/if}
+
+<style>
+	.lb { position: fixed; inset: 0; z-index: 500; background: rgba(8, 8, 10, 0.985); color: #eee; display: flex; flex-direction: column; font-family: var(--font-ui); }
+	.lb-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
+	.lb-sp { flex: 1; }
+	.lb-pos { font-size: 0.7rem; letter-spacing: 0.1em; opacity: 0.7; }
+	.lb-btn { background: none; border: 1px solid rgba(255, 255, 255, 0.25); color: #eee; width: 2.75rem; height: 2.75rem; font-size: 1.2rem; border-radius: 3px; cursor: pointer; }
+	.lb-btn:disabled { opacity: 0.3; cursor: default; }
+	.lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+	.lb-img { flex: 0 0 auto; min-height: 45vh; display: grid; place-items: center; padding: 0 0.5rem; position: relative; }
+	.lb-img img { max-width: 100%; max-height: 70vh; object-fit: contain; }
+	.lb-img img.blur { filter: blur(2px); opacity: 0.85; }
+	.lb-note { position: absolute; bottom: 0.3rem; font-size: 0.64rem; letter-spacing: 0.08em; opacity: 0.7; margin: 0; }
+	.lb-note.err { color: #f0a0a0; opacity: 1; max-width: 90%; text-align: center; }
+	.lb-info { padding: 1rem 1.25rem 3rem; max-width: 46rem; width: 100%; margin: 0 auto; box-sizing: border-box; }
+	h2 { color: #fff; font-size: 1.1rem; margin: 0 0 0.2rem; font-weight: 500; }
+	.when { margin: 0 0 0.8rem; font-size: 0.85rem; }
+	.src { opacity: 0.55; font-size: 0.7rem; letter-spacing: 0.04em; margin-left: 0.4rem; }
+	.caption { font-style: italic; opacity: 0.85; }
+	.note { white-space: pre-wrap; line-height: 1.55; font-size: 0.85rem; }
+	.kv { font-size: 0.74rem; letter-spacing: 0.03em; margin: 0.3rem 0; opacity: 0.88; }
+	.kv b { text-transform: uppercase; font-size: 0.6rem; letter-spacing: 0.12em; opacity: 0.55; margin-right: 0.4rem; font-weight: 500; }
+	.kv a { color: #bcd; }
+	.ids { opacity: 0.6; }
+	code { font-size: 0.9em; word-break: break-all; }
+	.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0; }
+	.chip { border: 1px solid rgba(255, 255, 255, 0.3); background: none; color: #eee; border-radius: 2px; cursor: pointer; padding: 0.4rem 0.65rem; min-height: 2.2rem; font-family: var(--font-ui); font-size: 0.66rem; letter-spacing: 0.06em; }
+	.btns { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+	.btn { background: none; border: 1px solid rgba(255, 255, 255, 0.3); color: #eee; border-radius: 3px; cursor: pointer; padding: 0.55rem 0.8rem; min-height: 2.5rem; font-family: var(--font-ui); font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; }
+	.btn:disabled { opacity: 0.5; cursor: default; }
+	.btn.warn { border-color: #e88; color: #f5b5b5; }
+	label { display: block; font-size: 0.6rem; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.9; margin: 0.7rem 0 0; }
+	label.check { display: flex; align-items: center; gap: 0.5rem; text-transform: none; font-size: 0.8rem; letter-spacing: 0.03em; min-height: 2.5rem; }
+	.hint { text-transform: none; letter-spacing: 0.02em; opacity: 0.5; margin-left: 0.3rem; }
+	input:not([type='checkbox']), textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 0.25rem; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.25); color: #fff; border-radius: 3px; padding: 0.55rem 0.6rem; font-family: var(--font-ui); font-size: 0.85rem; }
+	textarea { resize: vertical; }
+	.ferr { color: #f5a5a5; font-size: 0.75rem; margin: 0.6rem 0 0; }
+
+	@media (min-width: 900px) {
+		.lb-body { flex-direction: row; overflow: hidden; }
+		.lb-img { flex: 1 1 62%; min-height: 0; }
+		.lb-img img { max-height: calc(100vh - 5rem); }
+		.lb-info { flex: 0 0 min(30rem, 38%); overflow-y: auto; margin: 0; }
+	}
+</style>

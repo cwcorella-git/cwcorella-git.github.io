@@ -1,7 +1,7 @@
 // Sidecar file helpers shared by the photo tools.
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { isPhotoName } from './lib.mjs';
+import { isPhotoName } from '../../src/lib/photos/lib.mjs';
 
 export const SIDECAR = '.photo.json';
 export const sidecarPath = (file) => file + SIDECAR;

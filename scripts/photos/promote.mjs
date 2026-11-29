@@ -25,7 +25,7 @@ import { tmpdir, homedir } from 'node:os';
 import { makeSealer } from '../../src/lib/photos/seal.mjs';
 import { dryUploader, turboUploader } from './uploader.mjs';
 import { walk, load, save } from './store.mjs';
-import { entryFor, shardKey } from './lib.mjs';
+import { entryFor, shardKey } from '../../src/lib/photos/lib.mjs';
 
 const argv = process.argv.slice(2);
 const cmd = argv.shift();

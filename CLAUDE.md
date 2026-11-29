@@ -29,6 +29,19 @@ What keeps the exception contained:
 Do not extend this exception to any public-facing page without deciding to break the
 constraint again, deliberately.
 
+### The second acknowledged exception: the `/photos` container (decided 2026-11-29)
+
+**`/photos` also uses the workstation service, knowingly.** Dropping photos on `/photos` stores them at full quality
+in a private container served by the same `library-api` (routes `/photos*`, `backend/api/photos.py`, files under
+`/home/user/photos-container` on the SSD). Operator's call, between three options (browser storage, a folder, this):
+~25 GB of originals does not fit in a browser or in git, and the phone is the operator's main device.
+
+Same containment as `/library`: admin-gated (the page bounces non-admins; every API route needs the operator bearer
+token); public pages have no dependency on it; if the service is down or not yet updated, `/photos` says so and still
+shows the sealed capsule. Nothing from the container is committed to this repo. **Promoting** a photo (seal with the
+content key, upload to Arweave) is a separate browser-side step that does not exist yet: the service never sees the key.
+Spec: `docs/superpowers/specs/2026-11-28-photo-capsule.md`.
+
 ## Stack
 
 | Layer | Choice |

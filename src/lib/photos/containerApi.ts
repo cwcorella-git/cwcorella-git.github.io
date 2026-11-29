@@ -1,0 +1,94 @@
+// Client for the private photo container (library-api /photos). Same base URL, bearer token and
+// error vocabulary as the library client: AuthError, OfflineError, ApiError.
+import { env } from '$env/dynamic/public';
+import { adminState } from '$lib/admin/state.svelte';
+import { ApiError, AuthError, OfflineError } from '$lib/library/api';
+import type { EditableUser, RawPhoto } from './containerLogic';
+
+const base = () => (env.PUBLIC_LIBRARY_API_URL || 'https://library-api.cwcorella.com').replace(/\/$/, '');
+
+function auth(): Record<string, string> {
+	const t = adminState.libraryToken;
+	if (!t) throw new AuthError('No library token set. Add it in admin settings.');
+	return { Authorization: 'Bearer ' + t };
+}
+
+async function check(res: Response): Promise<Response> {
+	if (res.status === 401) throw new AuthError();
+	if (!res.ok) {
+		let detail: string | undefined;
+		try { detail = (await res.json())?.detail; } catch { /* not json */ }
+		throw new ApiError(res.status, typeof detail === 'string' ? detail : undefined);
+	}
+	return res;
+}
+
+async function call(path: string, init: RequestInit = {}): Promise<Response> {
+	let res: Response;
+	try {
+		res = await fetch(base() + path, { ...init, headers: { ...auth(), ...(init.headers as Record<string, string>) }, credentials: 'omit' });
+	} catch (e) {
+		if (e instanceof AuthError) throw e;
+		throw new OfflineError();
+	}
+	return check(res);
+}
+
+const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/** A sentence the page can show, for each way this can fail. */
+export function describeContainerError(e: unknown): string {
+	if (e instanceof AuthError) return e.message === 'Authentication failed.' ? 'The library token was refused. Update it in admin settings.' : e.message;
+	if (e instanceof OfflineError) return 'Cannot reach the photo container (the library service may be down).';
+	if (e instanceof ApiError) {
+		if (e.status === 404) return 'The library service has not been updated with the photo container yet.';
+		if (e.status === 503) return 'The photo container is not configured on the server.';
+		return e.detail ? `Photo container: ${e.detail}` : `Photo container error ${e.status}.`;
+	}
+	return e instanceof Error ? e.message : 'Photo container failed.';
+}
+
+export const containerApi = {
+	async list(): Promise<RawPhoto[]> {
+		return (await (await call('/photos')).json()).photos;
+	},
+	async update(id: string, body: EditableUser): Promise<RawPhoto> {
+		return (await call(`/photos/${id}`, { method: 'PUT', ...json(body) })).json();
+	},
+	async trash(id: string): Promise<RawPhoto> {
+		return (await call(`/photos/${id}/trash`, { method: 'POST' })).json();
+	},
+	async restore(id: string): Promise<RawPhoto> {
+		return (await call(`/photos/${id}/restore`, { method: 'POST' })).json();
+	},
+	/** thumb | display | original. Needs the token, so it is fetched, not an <img src>. */
+	async fileBlob(id: string, kind: 'thumb' | 'display' | 'original', signal?: AbortSignal): Promise<Blob> {
+		return (await call(`/photos/${id}/${kind}`, { signal })).blob();
+	},
+	/** Raw body upload with progress. XHR, because fetch cannot report upload progress. */
+	upload(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<{ photo: RawPhoto; duplicate: boolean }> {
+		return new Promise((resolve, reject) => {
+			let headers: Record<string, string>;
+			try { headers = auth(); } catch (e) { reject(e); return; }
+			const xhr = new XMLHttpRequest();
+			const qs = new URLSearchParams({ name: file.name, mtime: String(file.lastModified) });
+			xhr.open('POST', `${base()}/photos?${qs}`);
+			for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+			xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+			xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
+			xhr.onerror = () => reject(new OfflineError());
+			xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'));
+			xhr.onload = () => {
+				if (xhr.status === 401) return reject(new AuthError());
+				if (xhr.status < 200 || xhr.status >= 300) {
+					let detail: string | undefined;
+					try { detail = JSON.parse(xhr.responseText)?.detail; } catch { /* not json */ }
+					return reject(new ApiError(xhr.status, typeof detail === 'string' ? detail : undefined));
+				}
+				try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new ApiError(xhr.status, 'unreadable reply')); }
+			};
+			signal?.addEventListener('abort', () => xhr.abort());
+			xhr.send(file);
+		});
+	}
+};

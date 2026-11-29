@@ -215,3 +215,34 @@ The key is read from stdin, never argv. Default uploader is `dry` (a local outbo
   the image in a loop (it read what it wrote), and a lightbox hidden under the nav bar; both fixed.
 - **NOT verified:** a real Arweave gateway (CORS, speed, availability); real photos; thousands of photos (no scale test of
   rendering or memory); Safari/Firefox; the page against a live deploy. `dry:` ids (test runs) show "never uploaded".
+
+---
+
+## Revision 2026-11-29 (later): drag-and-drop, the private container, infinite scroll
+
+**The operator's call:** photos are dropped on `/photos` and go to a **private container, at full quality, not the repo**.
+Promotion to Arweave (seal with the key, timelock) is a separate later act. Container = a service on the workstation
+(chosen over browser storage and a desktop-only folder). This extends the `/library` exception; recorded in `CLAUDE.md`.
+
+**Tiers now:** container (everything dropped; editable; private) -> promoted (sealed, on Arweave, in the repo's sealed index).
+The local-folder tool (`scripts/photos/photos.mjs`, `promote.mjs`) stays as a CLI route to the sealed capsule.
+
+**Backend** (`library-api`, `backend/api/photos.py`, tests `tests/test_api_photos.py`, 16): `POST /photos` (raw body, streams to
+disk, SHA-256 identity, duplicates are no-ops, ImageMagick thumb 360 px + display 2000 px, raw EXIF stored via exiftool),
+`GET /photos`, `GET /photos/{id}/thumb|display|original`, `PUT /photos/{id}` (text, tags, people, album, place, manual date),
+`POST /photos/{id}/trash|restore`, `PUT /photos/{id}/promoted`. Originals are never modified; nothing is hard-deleted. Dates are NOT
+resolved server-side: the page applies the one rule (`src/lib/photos/lib.mjs`). No `python-multipart` (not in the live venv).
+
+**Frontend:** drop a file or a whole folder (or tap to choose); queue of 3 concurrent uploads with progress, retry, and
+"already there" for duplicates; each stored photo appears at once; edit title/caption/note/tags/people/album/place/date/author/source
+in the lightbox; trash (soft). Timeline renders in chunks of 160 with an IntersectionObserver sentinel; jump-to-year renders the
+year first. Lessons from VG's `FileQueueManager`/`UploadProcessor` (queue, concurrency, retry) and its paginated list.
+
+**Verified** (real backend on a throwaway data dir + built site + headless Chrome): upload via picker and via window drop, queue
+summary, duplicates, rejected file type, persistence across reload, bad-date refusal, save/regroup, tag filter, trash, no-token and
+un-upgraded-service messages, 237-photo scroll (160 rendered first, only near-screen thumbs fetched), jump-to-year, CORS preflight.
+Found and fixed: a re-drop being silently ignored; jump-to-year landing 10,000 px away (content-visibility estimates).
+
+**NOT verified:** the live service (not deployed yet at the time of writing); HEIC/RAW uploads through the browser; real photos;
+multi-GB uploads and phone upload on a flaky connection (no resume: a failed upload restarts); Safari/Firefox; promoting from the
+container to Arweave (not built); concurrent uploads of the same new photo from two tabs (the lock covers it, untested).

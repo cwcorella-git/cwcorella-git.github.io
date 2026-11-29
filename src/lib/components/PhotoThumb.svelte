@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { photoState } from '$lib/photos/photoState.svelte';
 
-	let { id, alt = '' }: { id: string; alt?: string } = $props();
+	let { id, source = 'capsule', alt = '' }: { id: string; source?: 'container' | 'capsule'; alt?: string } = $props();
 	let src = $state('');
 	let failed = $state(false);
 	let el = $state<HTMLElement | undefined>();
@@ -12,7 +12,7 @@
 		const io = new IntersectionObserver(([hit]) => {
 			if (!hit.isIntersecting) return;
 			io.disconnect();
-			photoState.thumb(id).then((u) => (src = u)).catch(() => (failed = true));
+			photoState.thumb(id, source).then((u) => (src = u)).catch(() => (failed = true));
 		}, { rootMargin: '600px' });
 		io.observe(el);
 		return () => io.disconnect();
