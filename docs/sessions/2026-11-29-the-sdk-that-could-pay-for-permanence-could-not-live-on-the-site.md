@@ -17,6 +17,8 @@ promote step that seals a photo and puts it on Arweave. Design authority and the
 | 6 | Promote button in the lightbox (seal in the browser, upload via the service, commit thumb and index) | **done, NOT deployed server-side** — site `b53b989`, library-api `b619f37` |
 | 7 | Deploy Arweave upload on the workstation (SDK install, wallet, funding, env, restart) | **proposed** — needs the operator; steps in library-api `CLAUDE.md` § Arweave upload |
 | 8 | Real photos through the whole path; HEIC/RAW; a real Arweave upload and gateway fetch | **proposed** — nothing has ever been uploaded to Arweave |
+| 9 | Undated uploads: the file's modified time becomes the last-resort date, labelled | **done** — `e630d24` |
+| 10 | Lightbox showed two scrollbars: lock page scroll while it is open | **done, NOT seen on a screen** — `52a5f7a` |
 
 ## 1. The storage answer moved three times, and each move was the operator's, not a default
 
@@ -71,11 +73,30 @@ The "$21-33/GiB" figure above, and my first claim that the repo could hold displ
 upload path was "written from the type definitions"; the `price` and `status` commands have since been run against the
 real network and the shapes held, but **`upload` has still never run**.
 
+## 7. The metadata was captured; my own rule threw it away
+
+Three uploads (`unknown.png`, `unknown-2.png`, `unknownsss.png`) showed "no date". The container held what it should:
+each had `mtime_ms` (July and August 2019), no EXIF, no date in the name. The spec and `lib.mjs` said a file's modified
+time is *never* a capture date. The operator's rule, learned on the VG galleries, is the opposite for the last resort:
+these are copies of copies, so the modified time is the earliest trace left. It is now the fallback below manual, EXIF and
+filename: day precision, `dateSource: 'mtime'`, labelled "last modified (earliest trace)" in the lightbox. Epoch zero,
+pre-1980 and future times are rejected. `date-after-mtime` is not raised for it. Zeroed EXIF now falls through to it.
+The spec's "mtime never fills a gap" line is now false; this doc is the correction. What was NOT done: taking the
+earliest of several recorded dates (none of the three had a second one).
+
+## 8. Two scrollbars: an overlay does not stop the page behind it scrolling
+
+The lightbox is `position: fixed`, but nothing locked the document, so the page scrollbar sat beside the lightbox's own
+and was grabbed first. Fix: an effect sets `overflow: hidden` on `html` and `body` while `current` exists (and clears it on
+destroy), plus `overscroll-behavior: contain` and `min-height: 0` on the scrolling panes. Tests pass but none scroll;
+this is unseen.
+
 ## Open
 
 **Never verified, said plainly:**
 - **Nothing has ever been uploaded to Arweave.** The service tests use a stand-in for the Node tool; `upload` is exercised
   only through that stand-in. No gateway fetch of a promoted file has happened.
+- **Owed by eye:** the lightbox single-scrollbar fix (desktop and phone) and the three `mtime`-dated photos in the timeline.
 - **The container and drag-and-drop are live but I have not clicked them on the live site**, with a real photo, on a phone.
 - HEIC/RAW through the browser and promote; very large originals in browser memory (the original is held whole to seal it);
   an upload that fails mid-way restarts from zero (no resume); Safari and Firefox.
@@ -105,7 +126,7 @@ npm install`, a root-readable JWK wallet, fund it at ardrive.io/turbo, add `LIBR
 to `library-api.env`, `sudo systemctl restart library-api`, then promote **one** photo and fetch it from a gateway before any
 more. `sudo` is passwordless on this machine. Previous deploy took a pull plus a restart and about six seconds.
 
-- Branch/trees: site `main` at `b53b989` (pushed, deploy workflow succeeded); library-api `main` at `b619f37` (pushed);
+- Branch/trees: site `main` at `52a5f7a` (pushed; the workstation pushes via the `gh` HTTPS helper, plain `git push` fails over SSH); library-api `main` at `b619f37` (pushed);
   live tree `/data/library-api` at `7f3d90f`.
 - Nothing is running in the background; my test servers (ports 4173, 8197) are stopped and the throwaway wallet is deleted.
 - Test recipe, for repeating the end-to-end checks (scratchpad may be gone): build the site with
