@@ -1,8 +1,7 @@
 // The photo capsule's index shards must open with the site's own crypto (what the /photos page will use).
 import { describe, it, expect } from 'vitest';
 import { decryptDoc, importRawKey, decryptDocWithKey } from './crypto';
-// @ts-ignore -- plain ESM script shared with the local tool, no types
-import { makeSealer } from '../../../scripts/photos/seal.mjs';
+import { makeSealer } from '../photos/seal.mjs';
 
 describe('photo index shard format', () => {
 	it('passphrase shard is opened by decryptDoc', async () => {

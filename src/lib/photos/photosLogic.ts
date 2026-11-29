@@ -1,0 +1,125 @@
+// Pure logic for the /photos viewer: filtering, timeline grouping, date wording.
+// No I/O, no Svelte, so it is unit-tested. Entry shape = scripts/photos/lib.mjs entryFor().
+
+export type Precision = 'exact' | 'day' | 'month' | 'year' | 'approx';
+export type DateSource = 'manual' | 'exif' | 'filename' | 'unknown';
+
+export interface PhotoEntry {
+	v: number;
+	id: string;
+	taken: string | null;
+	precision: Precision | null;
+	dateSource: DateSource;
+	title: string; caption: string; note: string;
+	tags: string[]; people: string[]; album: string; place: string;
+	favorite: boolean; author: string; sourceUrl: string;
+	gps: { lat: number; lon: number } | null;
+	camera: { make: string | null; model: string | null; lens: string | null } | null;
+	orig: { name: string; bytes: number; width: number | null; height: number | null; sha256: string };
+	ar: { display: string; original: string };
+	sizes: { display: number; thumb: number };
+	added: string;
+}
+
+// ── filtering (tri-state tags as on the VG gallery: off -> include -> exclude -> off) ──
+export type TagState = 'off' | 'include' | 'exclude';
+export const nextTagState = (s: TagState): TagState => (s === 'off' ? 'include' : s === 'include' ? 'exclude' : 'off');
+
+export interface Filter {
+	text: string;
+	include: string[];
+	exclude: string[];
+	people: string[];      // photo must include ALL
+	album: string;         // '' = any
+	from: string;          // 4-digit year or ''
+	to: string;
+	favoritesOnly: boolean;
+	undatedOnly: boolean;
+}
+export const emptyFilter = (): Filter => ({ text: '', include: [], exclude: [], people: [], album: '', from: '', to: '', favoritesOnly: false, undatedOnly: false });
+export const isFiltering = (f: Filter): boolean => JSON.stringify(f) !== JSON.stringify(emptyFilter());
+
+export const yearOf = (e: PhotoEntry): string | null => (e.taken && /^\d{4}/.test(e.taken) ? e.taken.slice(0, 4) : null);
+
+const haystack = (e: PhotoEntry): string =>
+	[e.title, e.caption, e.note, e.place, e.album, e.author, e.orig.name, ...e.people, ...e.tags,
+		e.camera?.make, e.camera?.model].filter(Boolean).join(' ').toLowerCase();
+
+export function matches(e: PhotoEntry, f: Filter): boolean {
+	if (f.exclude.some((t) => e.tags.includes(t))) return false;
+	if (!f.include.every((t) => e.tags.includes(t))) return false;
+	if (!f.people.every((p) => e.people.includes(p))) return false;
+	if (f.album && e.album !== f.album) return false;
+	if (f.favoritesOnly && !e.favorite) return false;
+	const y = yearOf(e);
+	if (f.undatedOnly && y) return false;
+	if (f.from && (!y || y < f.from)) return false;
+	if (f.to && (!y || y > f.to)) return false;
+	// every word must appear somewhere (order-free AND search)
+	const words = f.text.toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length) { const h = haystack(e); if (!words.every((w) => h.includes(w))) return false; }
+	return true;
+}
+
+export const filterEntries = (all: PhotoEntry[], f: Filter): PhotoEntry[] => all.filter((e) => matches(e, f));
+
+/** Counts for the filter controls, over the given entries. Sorted by count, then name. */
+export function countBy(entries: PhotoEntry[], pick: (e: PhotoEntry) => string[]): [string, number][] {
+	const c = new Map<string, number>();
+	for (const e of entries) for (const v of pick(e)) c.set(v, (c.get(v) ?? 0) + 1);
+	return [...c].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+// ── timeline ──
+export interface MonthGroup { key: string; label: string; items: PhotoEntry[] }
+export interface YearGroup { key: string; label: string; count: number; months: MonthGroup[] }
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const SHORT = MONTHS.map((m) => m.slice(0, 3));
+
+const cmp = (a: PhotoEntry, b: PhotoEntry) => (a.taken ?? '').localeCompare(b.taken ?? '') || a.id.localeCompare(b.id);
+
+/**
+ * Year sections containing month sections. A photo known only to the year goes in "<year> · month unknown"
+ * (it is not invented into January). Undated photos form one final section, whichever way the timeline runs.
+ */
+export function groupTimeline(entries: PhotoEntry[], newestFirst = true): YearGroup[] {
+	const years = new Map<string, Map<string, PhotoEntry[]>>();
+	const undated: PhotoEntry[] = [];
+	for (const e of [...entries].sort(cmp)) {
+		const y = yearOf(e);
+		if (!y) { undated.push(e); continue; }
+		const hasMonth = e.precision !== 'year' && /^\d{4}-\d{2}/.test(e.taken ?? '');
+		const mk = hasMonth ? e.taken!.slice(0, 7) : `${y}-00`;
+		const ym = years.get(y) ?? years.set(y, new Map()).get(y)!;
+		(ym.get(mk) ?? ym.set(mk, []).get(mk)!).push(e);
+	}
+	const label = (mk: string) => (mk.endsWith('-00') ? `${mk.slice(0, 4)} · month unknown` : `${MONTHS[+mk.slice(5, 7) - 1]} ${mk.slice(0, 4)}`);
+	let out: YearGroup[] = [...years].map(([y, ym]) => {
+		let months: MonthGroup[] = [...ym].sort((a, b) => a[0].localeCompare(b[0])).map(([key, items]) => ({ key, label: label(key), items }));
+		if (newestFirst) months = months.reverse().map((m) => ({ ...m, items: [...m.items].reverse() }));
+		return { key: y, label: y, count: months.reduce((n, m) => n + m.items.length, 0), months };
+	});
+	out.sort((a, b) => a.key.localeCompare(b.key));
+	if (newestFirst) out.reverse();
+	if (undated.length) out.push({ key: 'undated', label: 'undated', count: undated.length, months: [{ key: 'undated', label: 'no date', items: newestFirst ? undated.reverse() : undated }] });
+	return out;
+}
+
+// ── wording ──
+export function describeDate(e: Pick<PhotoEntry, 'taken' | 'precision'>): string {
+	const t = e.taken;
+	if (!t) return 'undated';
+	const [y, m, d] = [t.slice(0, 4), t.slice(5, 7), t.slice(8, 10)];
+	if (e.precision === 'year' || !m) return y;
+	if (e.precision === 'month' || !d) return `${SHORT[+m - 1]} ${y}`;
+	const day = `${+d} ${SHORT[+m - 1]} ${y}`;
+	const time = t.slice(11, 16);
+	return e.precision === 'exact' && time ? `${day}, ${time}` : day;
+}
+
+export const SOURCE_LABEL: Record<DateSource, string> = {
+	manual: 'dated by hand', exif: 'from the camera', filename: 'from the file name', unknown: 'no date found'
+};
+
+export const formatBytes = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);

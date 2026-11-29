@@ -188,3 +188,30 @@ The key is read from stdin, never argv. Default uploader is `dry` (a local outbo
 - **Known gaps:** display copies drop the embedded colour profile (wide-gamut phone photos may shift slightly); video is
   not handled; the viewer page (`/photos`) is not built; Arweave data-item tags are public, so only `App-Name` and
   `Content-Type` are ever set; photo ids are a prefix of the original's SHA-256 (confirmable by someone who already has the file).
+
+---
+
+## Built 2026-11-29: the `/photos` viewer
+
+`src/routes/photos/+page.svelte`, `src/lib/photos/{photosLogic.ts,photoState.svelte.ts,seal.mjs}`,
+`src/lib/components/PhotoThumb.svelte`; nav entry `photos` (admin-only, `adminLocked`, in `nav.json`).
+`seal.mjs` moved from `scripts/photos/` to `src/lib/photos/` so the page and the tool share one copy.
+
+- **Read-only.** Edit text, tags and dates in the local library (`photos.mjs set`), then `promote.mjs sync`.
+  Editing from the browser would make the page and the local sidecars two sources of truth.
+- **Loading:** `promote` now also writes a sealed `photos/manifest.enc` (a static host cannot list a directory); the page
+  reads it, then every year shard, decrypts with `adminState`'s key, and lazily decrypts thumbs near the viewport (6 at a time).
+- **Timeline:** year -> month sections, newest-first toggle, year-jump chips with counts; year-only photos sit in
+  "<year> · month unknown", never invented into January; undated photos form the last section.
+- **Filters:** order-free text search over title/caption/note/place/people/tags/album/file name; tri-state tags
+  (tap: include, again: exclude, again: off); people (AND); album; from/to year; favourites; undated-only.
+  VG's per-tag "hidden by default" is not built.
+- **Lightbox:** walks the filtered list in timeline order (arrows / buttons / Esc); shows the thumb at once, then the display
+  copy fetched from Arweave gateways (`arweave.net`, then `ar-io.net`); full metadata with date provenance; tags click through to
+  the filter; "download original" decrypts the original and checks it against the recorded SHA-256.
+- **Verified** (production build, headless Chrome, 28 synthetic photos, display blobs served by a Playwright route standing in
+  for a gateway): grid and thumbs, search, tag include/exclude/off, year filter, lightbox open/step/close, original
+  download, wrong key message, non-admin redirect, phone and desktop layouts. The browser test caught an effect that re-fetched
+  the image in a loop (it read what it wrote), and a lightbox hidden under the nav bar; both fixed.
+- **NOT verified:** a real Arweave gateway (CORS, speed, availability); real photos; thousands of photos (no scale test of
+  rendering or memory); Safari/Firefox; the page against a live deploy. `dry:` ids (test runs) show "never uploaded".

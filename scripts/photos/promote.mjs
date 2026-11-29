@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
-import { makeSealer } from './seal.mjs';
+import { makeSealer } from '../../src/lib/photos/seal.mjs';
 import { dryUploader, turboUploader } from './uploader.mjs';
 import { walk, load, save } from './store.mjs';
 import { entryFor, shardKey } from './lib.mjs';
@@ -79,6 +79,9 @@ async function writeIndex(map) {
 		(shards.get(k) ?? shards.set(k, []).get(k)).push(e);
 	}
 	for (const f of readdirSync(PHOTOS)) if (/^index-.+\.enc$/.test(f) && !shards.has(f.slice(6, -4))) rmSync(join(PHOTOS, f));
+	// The viewer cannot list a static directory, so it reads this sealed manifest to learn the shards.
+	const manifest = { v: 1, shards: [...shards].map(([key, list]) => ({ key, count: list.length })).sort((a, b) => a.key.localeCompare(b.key)) };
+	writeFileSync(join(PHOTOS, 'manifest.enc'), JSON.stringify(await sealer.sealDoc(JSON.stringify(manifest))));
 	for (const [k, list] of shards) {
 		list.sort((a, b) => (a.taken ?? '').localeCompare(b.taken ?? '') || a.id.localeCompare(b.id));
 		writeFileSync(join(PHOTOS, `index-${k}.enc`), JSON.stringify(await sealer.sealDoc(JSON.stringify(list))));

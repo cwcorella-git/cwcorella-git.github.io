@@ -3,5 +3,6 @@
 	{ "id": "resources", "label": "resources", "href": "/resources", "shown": true, "audience": "public" },
 	{ "id": "library", "label": "library", "href": "/library", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "journals", "label": "journals", "href": "/journals", "shown": true, "audience": "admin", "adminLocked": true },
+	{ "id": "photos", "label": "photos", "href": "/photos", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "links", "label": "links", "href": "/links", "shown": false, "audience": "admin", "adminLocked": true }
 ]
