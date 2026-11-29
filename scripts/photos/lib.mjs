@@ -122,3 +122,28 @@ export function effective(sc, mtimeMs) {
 	const d = resolveDate({ manual, exifTaken: sc.auto.exifTaken, exifRaw: sc.auto.exifRaw, fileName: sc.auto.fileNameDate, mtimeMs });
 	return { ...d, tags: sc.user.tags };
 }
+
+/** Shard a photo lives in: its year, or "undated". Manual dates move it; promote --sync re-files it. */
+export const shardKey = (taken) => (taken && /^\d{4}/.test(taken) ? taken.slice(0, 4) : 'undated');
+
+/**
+ * The record the encrypted index carries (spec field list). Built only from the sidecar, so a
+ * later `promote --sync` republishes edits to tags, text and dates without touching Arweave.
+ */
+export function entryFor(sc) {
+	const e = effective(sc, sc.auto.mtimeMs);
+	const u = sc.user, a = sc.auto, s = sc.sealed;
+	return {
+		v: SCHEMA,
+		id: a.id,
+		taken: e.taken, precision: e.precision, dateSource: e.dateSource,
+		title: u.title, caption: u.caption, note: u.note,
+		tags: u.tags, people: u.people, album: u.album, place: u.place,
+		favorite: u.favorite, author: u.author, sourceUrl: u.sourceUrl,
+		gps: a.gps, camera: a.camera,
+		orig: { name: a.name, bytes: a.bytes, width: a.width, height: a.height, sha256: a.sha256 },
+		ar: { display: s.ar.display, original: s.ar.original },
+		sizes: { display: s.displayBytes, thumb: s.thumbBytes },
+		added: s.at.slice(0, 10)
+	};
+}

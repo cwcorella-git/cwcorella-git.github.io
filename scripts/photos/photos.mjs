@@ -16,22 +16,10 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, resolve, basename, relative } from 'node:path';
+import { load, save, walk, sidecarPath } from './store.mjs';
 import {
 	SCHEMA, isPhotoName, parseExifDate, dateFromFilename, parseManualDate, mergeSidecar, cleanTags, matchesFilter, effective
 } from './lib.mjs';
-
-const SIDECAR = '.photo.json';
-const sidecarPath = (file) => file + SIDECAR;
-
-function walk(dir, out = []) {
-	for (const e of readdirSync(dir, { withFileTypes: true })) {
-		if (e.name.startsWith('.')) continue;
-		const p = join(dir, e.name);
-		if (e.isDirectory()) walk(p, out);
-		else if (e.isFile() && isPhotoName(e.name)) out.push(p);
-	}
-	return out;
-}
 
 const sha256 = (file) =>
 	new Promise((res, rej) => {
@@ -79,9 +67,6 @@ function autoBlock(file, st, hash, x = {}) {
 		scanned: new Date().toISOString()
 	};
 }
-
-const load = (file) => (existsSync(sidecarPath(file)) ? JSON.parse(readFileSync(sidecarPath(file), 'utf8')) : null);
-const save = (file, sc) => writeFileSync(sidecarPath(file), JSON.stringify(sc, null, 2) + '\n');
 
 async function scan(dir) {
 	const files = walk(resolve(dir));

@@ -164,3 +164,27 @@ Reuse the ideas, not the code: VG is Postgres + server queries; this is a client
 2. Curation target size (sets the Arweave bill).
 3. Pay with card via Turbo vs AR tokens.
 4. People names in the index under a 2095 seal.
+
+---
+
+## Built 2026-11-29: the promote step (`scripts/photos/`)
+
+`promote.mjs promote|sync|verify`, with `seal.mjs` (crypto), `uploader.mjs` (dry / Turbo), `store.mjs`, `lib.mjs`.
+The key is read from stdin, never argv. Default uploader is `dry` (a local outbox, nothing leaves the machine).
+
+- **Blob format `CWP1`** (documented in `seal.mjs`): magic, mode, salt, IV, AES-256-GCM ciphertext; the header is
+  authenticated data. Passphrase mode derives the key once per run (200k PBKDF2 per file would take hours); the salt is in
+  each blob. `seal.mjs` uses only `globalThis.crypto`, so the future browser viewer imports the same file.
+- **Index shards** `static/docs/private/photos/index-<year|undated>.enc` are ordinary `EncryptedDoc` JSON, so
+  `adminState.decryptContent` opens them (pinned by `src/lib/admin/photoSeal.test.ts`). Thumbs go to
+  `photos/t/<id>.bin` (not `.enc`, so `archive.zip` excludes them as decided).
+- **Per photo:** original sealed byte-for-byte (EXIF kept, preservation copy) + 2000 px WebP display copy (EXIF stripped,
+  rotation baked in) -> uploader; 360 px WebP thumb -> repo. Both uploads must succeed before anything is recorded.
+- **Idempotent and cheap to re-run:** sidecar `sealed` block records the ids; byte-identical files share an id and are
+  uploaded once; `sync` republishes edited tags/text/dates to the index (and re-files a photo into the right year shard)
+  without touching Arweave; `verify` fetches, decrypts and hash-checks every original.
+- **Turbo path is UNVERIFIED.** Written from the SDK's type definitions; no funds were spent, no network upload was run.
+  Needs `npm i --no-save @ardrive/turbo-sdk` and `ARWEAVE_WALLET`. It prints the cost and refuses to upload without `--yes`.
+- **Known gaps:** display copies drop the embedded colour profile (wide-gamut phone photos may shift slightly); video is
+  not handled; the viewer page (`/photos`) is not built; Arweave data-item tags are public, so only `App-Name` and
+  `Content-Type` are ever set; photo ids are a prefix of the original's SHA-256 (confirmable by someone who already has the file).
