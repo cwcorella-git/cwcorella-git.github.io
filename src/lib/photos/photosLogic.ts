@@ -2,7 +2,7 @@
 // No I/O, no Svelte, so it is unit-tested. Entry shape = scripts/photos/lib.mjs entryFor().
 
 export type Precision = 'exact' | 'day' | 'month' | 'year' | 'approx';
-export type DateSource = 'manual' | 'exif' | 'filename' | 'unknown';
+export type DateSource = 'manual' | 'exif' | 'filename' | 'mtime' | 'unknown';
 
 export interface PhotoEntry {
 	v: number;
@@ -122,7 +122,7 @@ export function describeDate(e: Pick<PhotoEntry, 'taken' | 'precision'>): string
 }
 
 export const SOURCE_LABEL: Record<DateSource, string> = {
-	manual: 'dated by hand', exif: 'from the camera', filename: 'from the file name', unknown: 'no date found'
+	manual: 'dated by hand', exif: 'from the camera', filename: 'from the file name', mtime: 'last modified (earliest trace)', unknown: 'no date found'
 };
 
 export const formatBytes = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);

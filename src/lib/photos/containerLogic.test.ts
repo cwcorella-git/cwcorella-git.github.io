@@ -11,17 +11,20 @@ describe('containerToEntry', () => {
 		const e = containerToEntry(raw({ name: 'IMG_20180301_101500.jpg', exif: { DateTimeOriginal: '2019:07:04 15:30:12', OffsetTimeOriginal: '+02:00' } }));
 		expect([e.taken, e.precision, e.dateSource]).toEqual(['2019-07-04T15:30:12+02:00', 'exact', 'exif']);
 	});
-	it('falls back to the file name, then to undated; mtime never fills a gap', () => {
+	it('falls back to the file name, then to the modified time, then to undated', () => {
 		expect(containerToEntry(raw({ name: '2001-09-09.png' })).dateSource).toBe('filename');
 		const e = containerToEntry(raw({ name: 'scan_0042.jpg' }));
-		expect([e.taken, e.dateSource]).toEqual([null, 'unknown']);
+		expect([e.taken, e.precision, e.dateSource]).toEqual(['2024-01-01', 'day', 'mtime']);
+		const u = containerToEntry(raw({ name: 'scan_0042.jpg', mtimeMs: null }));
+		expect([u.taken, u.dateSource]).toEqual([null, 'unknown']);
 	});
 	it('a manual date wins and keeps its precision', () => {
 		const e = containerToEntry(raw({ exif: { DateTimeOriginal: '2019:07:04 15:30:12' }, user: { manualDate: { taken: '1998-07', precision: 'month' } } }));
 		expect([e.taken, e.precision, e.dateSource]).toEqual(['1998-07', 'month', 'manual']);
 	});
 	it('zeroed exif is ignored, not shown as a date', () => {
-		expect(containerToEntry(raw({ exif: { DateTimeOriginal: '0000:00:00 00:00:00' } })).dateSource).toBe('unknown');
+		expect(containerToEntry(raw({ exif: { DateTimeOriginal: '0000:00:00 00:00:00' }, mtimeMs: null })).dateSource).toBe('unknown');
+		expect(containerToEntry(raw({ exif: { DateTimeOriginal: '0000:00:00 00:00:00' } })).dateSource).toBe('mtime');
 	});
 	it('maps gps, camera, tags and promotion state', () => {
 		const e = containerToEntry(raw({ exif: { GPSLatitude: 39.5, GPSLongitude: -119.8, Make: 'Canon', Model: 'R' }, user: { tags: ['a'], favorite: true }, promoted: { at: 'x', display: 'D', original: 'O' } }));

@@ -3,8 +3,8 @@
 //
 // Date rule (borrowed from the VG gallery, which learned it the hard way):
 //   manual  >  exif (embedded capture metadata)  >  filename  >  undated
-// A file's modified time is NEVER a capture date. It is kept as `mtime` and used only
-// to sanity-check, never to fill a gap.
+// A file's modified time is the LAST resort (changed 2026-11-29): below manual, exif and filename,
+// it fills an otherwise-undated photo, labelled dateSource 'mtime'. It is also used to sanity-check.
 
 export const SCHEMA = 1;
 export const MIN_YEAR = 1826; // first photograph; anything earlier is a corrupt field
@@ -82,10 +82,18 @@ export function resolveDate({ manual, exifTaken, exifRaw, fileName, mtimeMs }) {
 	if (manual) r = { taken: manual.taken, precision: manual.precision, dateSource: 'manual' };
 	else if (exifTaken) r = { taken: exifTaken, precision: 'exact', dateSource: 'exif' };
 	else if (fileName) r = { taken: fileName.taken, precision: fileName.precision, dateSource: 'filename' };
-	else r = { taken: null, precision: null, dateSource: 'unknown' };
+	else {
+		// Last resort (operator's rule, as in the VG galleries): many files are copies of copies, so the
+		// file's own modified time is the only trace left. It is the earliest date the file carries, so it
+		// surfaces, labelled 'mtime' and day-precise, below every real capture date. 1980 floor rejects epoch zero.
+		const m = mtimeMs ? new Date(mtimeMs) : null;
+		if (m && !Number.isNaN(m.getTime()) && m.getUTCFullYear() >= 1980 && mtimeMs <= Date.now() + 864e5) {
+			r = { taken: `${m.getUTCFullYear()}-${pad(m.getUTCMonth() + 1)}-${pad(m.getUTCDate())}`, precision: 'day', dateSource: 'mtime' };
+		} else r = { taken: null, precision: null, dateSource: 'unknown' };
+	}
 	// Physical check, as in the VG backfill: a capture date later than the file's own mtime means
 	// the file was rewritten without its date, or the camera clock was wrong. Flag, never fix.
-	if (r.taken && mtimeMs && r.dateSource !== 'manual') {
+	if (r.taken && mtimeMs && r.dateSource !== 'manual' && r.dateSource !== 'mtime') {
 		const t = Date.parse(r.taken);
 		if (!Number.isNaN(t) && t - mtimeMs > 36 * 3600e3) warnings.push('date-after-mtime');
 	}

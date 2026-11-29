@@ -30,13 +30,14 @@ test('manual dates keep their honest precision', () => {
 	assert.equal(parseManualDate('summer 1998', NOW), null);
 	assert.equal(parseManualDate('1998-13', NOW), null);
 });
-test('precedence: manual > exif > filename > unknown; mtime never fills a gap', () => {
+test('precedence: manual > exif > filename > unknown; mtime is the last resort', () => {
 	const ex = '2019-07-04T15:30:12', fn = { taken: '2018-03-01', precision: 'day' };
 	assert.equal(resolveDate({ manual: { taken: '1990', precision: 'year' }, exifTaken: ex, fileName: fn }).dateSource, 'manual');
 	assert.equal(resolveDate({ exifTaken: ex, fileName: fn }).dateSource, 'exif');
 	assert.equal(resolveDate({ fileName: fn }).dateSource, 'filename');
-	const none = resolveDate({ mtimeMs: Date.now() });
-	assert.deepEqual([none.taken, none.dateSource], [null, 'unknown']);
+	const m = resolveDate({ mtimeMs: Date.parse('2019-08-04T12:00:00Z') });
+	assert.deepEqual([m.taken, m.precision, m.dateSource, m.warnings], ['2019-08-04', 'day', 'mtime', []]);
+	for (const bad of [0, null, undefined, Date.now() + 30 * 864e5]) assert.deepEqual([resolveDate({ mtimeMs: bad }).taken, resolveDate({ mtimeMs: bad }).dateSource], [null, 'unknown']);
 });
 test('warnings: date later than mtime, exif vs filename', () => {
 	const w = resolveDate({ exifTaken: '2020-01-01T00:00:00', mtimeMs: Date.parse('2010-01-01') }).warnings;
