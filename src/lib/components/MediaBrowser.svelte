@@ -34,7 +34,7 @@
 	let showAllTags = $state(false);
 
 	const all = $derived(photoState.entries);
-	const shown = $derived(filterEntries(all, filter));
+	const shown = $derived(filterEntries(all, filter, coll.hiddenByDefault));
 	const groups = $derived(groupTimeline(shown, newestFirst));
 	const tags = $derived(countBy(all, (e) => e.tags));
 	const people = $derived(countBy(all, (e) => e.people));

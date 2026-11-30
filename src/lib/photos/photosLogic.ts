@@ -48,7 +48,12 @@ const haystack = (e: PhotoEntry): string =>
 	[e.title, e.caption, e.note, e.place, e.album, e.author, e.orig.name, ...e.people, ...e.tags,
 		e.camera?.make, e.camera?.model].filter(Boolean).join(' ').toLowerCase();
 
-export function matches(e: PhotoEntry, f: Filter): boolean {
+/**
+ * `hidden` = tags hidden by default (e.g. screenshots, receipts): an entry carrying one is left out of the timeline
+ * until that tag is asked for by including it. Excluding or ignoring it keeps it hidden.
+ */
+export function matches(e: PhotoEntry, f: Filter, hidden: readonly string[] = []): boolean {
+	if (hidden.some((t) => e.tags.includes(t) && !f.include.includes(t))) return false;
 	if (f.exclude.some((t) => e.tags.includes(t))) return false;
 	if (!f.include.every((t) => e.tags.includes(t))) return false;
 	if (!f.people.every((p) => e.people.includes(p))) return false;
@@ -64,7 +69,7 @@ export function matches(e: PhotoEntry, f: Filter): boolean {
 	return true;
 }
 
-export const filterEntries = (all: PhotoEntry[], f: Filter): PhotoEntry[] => all.filter((e) => matches(e, f));
+export const filterEntries = (all: PhotoEntry[], f: Filter, hidden: readonly string[] = []): PhotoEntry[] => all.filter((e) => matches(e, f, hidden));
 
 // ── tags from the search box ──
 // Typing "lak" offers the tag "lake"; picking it moves it out of the text and into the tag filter, so text and

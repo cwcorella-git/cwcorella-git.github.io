@@ -14,7 +14,7 @@
 // The key is read from STDIN, never argv (same rule as encrypt-journals.mjs).
 // What leaves this machine is ciphertext only. Per photo, three sealed blobs:
 //   original  -> uploader (Arweave)      display copy (~2000 px WebP) -> uploader (Arweave)
-//   thumb (~360 px WebP)                 -> <repo>/static/docs/private/photos/t/<id>.bin
+//   thumb (~360 px WebP)                 -> <repo>/static/docs/private/photos/t/<id>.bin  (--collection memes: .../memes/)
 // plus the metadata index shards <repo>/static/docs/private/photos/index-<year|undated>.enc.
 
 import { execFileSync } from 'node:child_process';
@@ -29,7 +29,7 @@ import { entryFor, shardKey } from '../../src/lib/photos/lib.mjs';
 
 const argv = process.argv.slice(2);
 const cmd = argv.shift();
-const opt = { mode: 'passphrase', upload: 'dry', repo: '.', outbox: join(homedir(), '.photo-capsule/outbox') };
+const opt = { mode: 'passphrase', upload: 'dry', repo: '.', collection: 'photos', outbox: join(homedir(), '.photo-capsule/outbox') };
 const paths = [];
 for (let i = 0; i < argv.length; i++) {
 	const a = argv[i];
@@ -47,7 +47,9 @@ const secret = Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
 if (!secret) { console.error('no key on stdin'); process.exit(1); }
 
 const sealer = await makeSealer(secret, opt.mode);
-const PHOTOS = join(resolve(opt.repo), 'static/docs/private/photos');
+// --collection photos|memes: same capsule layout, own folder (keep in step with src/lib/photos/collections.ts repoDir)
+if (!['photos', 'memes'].includes(opt.collection)) { console.error('--collection must be photos or memes'); process.exit(2); }
+const PHOTOS = join(resolve(opt.repo), 'static/docs/private', opt.collection);
 const sha = (u8) => createHash('sha256').update(u8).digest('hex');
 const files = paths.flatMap((p) => walk(resolve(p)));
 

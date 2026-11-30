@@ -168,3 +168,30 @@ photo routes. Expect a merge conflict when the two meet. Resolve before deployin
 Next row: find where `b619f37` lives (laptop `library-api-local`?), reconcile with `92fa3ec` in `photos.py`, then
 push and deploy library-api (`ssh -A`, see `../library-api/CLAUDE.md`), then look at `/photos` and `/memes` by eye.
 Nothing is running in the background. Site is pushed (`66f90f2`, HTTPS via the `gh` helper; SSH push is refused).
+
+## Follow-up (2026-11-30, later): the commit was on GitHub all along
+
+`b619f37` was on `cwcorella-git/library-api` `main`; the workstation tree had simply never fetched it (SSH fetch fails
+here, so `origin/*` was stale). An HTTPS fetch found it at once. So the earlier guess ("the laptop's checkout") was
+also wrong. Rebased `92fa3ec` onto it: conflicts only in `app.py` (register both `photos` and `memes`, keep
+`arweave.register`) and `db.py` (keep `arweave_*` and `memes_root`); `photos.py` merged clean. library-api suite: 1284
+passed with `test_sync_from_vg` deselected; photos + arweave tests 29 passed. **Not pushed:** the push was refused by
+the permission classifier, so the rebased `main` is local only and nothing is deployed.
+
+Site, committed with this entry: `hidden_by_default` (`matches`/`filterEntries` take a hidden list;
+`Collection.hiddenByDefault`, empty, so nothing is hidden until tags are named; 2 tests), and
+`promote.mjs --collection photos|memes`. 492 tests, `npm run check` clean. Arweave routes exist for `/photos` only,
+so memes cannot be promoted yet.
+
+## Open (replaces the list above)
+
+- library-api rebased `main` is local at `/data/library-api`; push and deploy are owed (needs the operator's go).
+- Never seen in a browser: dropdown, chips, edit hints, `/memes`. Skipped this round (needs admin state plus mocks).
+- Which tags are hidden by default is the operator's call.
+- `test_sync_from_vg` red (unrelated).
+
+## Resume here (replaces the one above)
+
+Push `/data/library-api` `main` over HTTPS with the `gh` helper, then
+`ssh -A ssh.veritablegames.com 'cd /data/library-api && git pull origin main && sudo systemctl restart library-api'`;
+check `/photos` and `/memes` no longer say "service has not been updated". Then browser look via the ops Media tab.

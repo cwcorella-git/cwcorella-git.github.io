@@ -158,3 +158,16 @@ describe('tags in the edit form', () => {
 		expect(completeEditTag('', 'lake')).toBe('lake, ');
 	});
 });
+
+describe('hidden by default', () => {
+	const a = mk('a', '2020-01-01', 'day', { tags: ['receipt'] });
+	const b = mk('b', '2020-01-02', 'day', { tags: ['lake'] });
+	it('leaves hidden-tag items out until the tag is included', () => {
+		expect(filterEntries([a, b], emptyFilter(), ['receipt']).map((e) => e.id)).toEqual(['b']);
+		expect(filterEntries([a, b], { ...emptyFilter(), include: ['receipt'] }, ['receipt']).map((e) => e.id)).toEqual(['a']);
+	});
+	it('stays hidden when the tag is only excluded, and with no hidden list nothing changes', () => {
+		expect(filterEntries([a, b], { ...emptyFilter(), exclude: ['lake'] }, ['receipt'])).toEqual([]);
+		expect(filterEntries([a, b], emptyFilter()).length).toBe(2);
+	});
+});
