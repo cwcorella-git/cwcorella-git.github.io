@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { uploadQueue } from '$lib/photos/uploadQueue.svelte';
+	import type { UploadQueue } from '$lib/photos/uploadQueue.svelte';
+	import type { Collection } from '$lib/photos/collections';
 	import { ACCEPT } from '$lib/photos/containerLogic';
 	import { filesFromDrop } from '$lib/photos/dropFiles';
 	import { toast } from '$lib/admin/toast.svelte';
 
 	// Why uploads cannot work right now (container unreachable, not deployed...), or ''.
-	let { disabledReason = '', prominent = false }: { disabledReason?: string; prominent?: boolean } = $props();
+	let { uploadQueue, coll, disabledReason = '', prominent = false }: { uploadQueue: UploadQueue; coll: Collection; disabledReason?: string; prominent?: boolean } = $props();
 
 	let input = $state<HTMLInputElement | undefined>();
 	let over = $state(false);
@@ -53,7 +54,7 @@
 		<p class="main">uploads unavailable</p>
 		<p class="sub">{disabledReason}</p>
 	{:else}
-		<p class="main">drop photos or a whole folder here</p>
+		<p class="main">drop {coll.many} or a whole folder here</p>
 		<p class="sub">or tap to choose · full quality, stored in your private container, not the site</p>
 	{/if}
 	<input bind:this={input} type="file" multiple accept={ACCEPT} onchange={chosen} hidden />

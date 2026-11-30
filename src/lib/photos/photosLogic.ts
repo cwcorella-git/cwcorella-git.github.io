@@ -66,6 +66,39 @@ export function matches(e: PhotoEntry, f: Filter): boolean {
 
 export const filterEntries = (all: PhotoEntry[], f: Filter): PhotoEntry[] => all.filter((e) => matches(e, f));
 
+// ── tags from the search box ──
+// Typing "lak" offers the tag "lake"; picking it moves it out of the text and into the tag filter, so text and
+// tags combine. The word being typed is the LAST one, so earlier words stay as text.
+const lastWord = (text: string): string => (text.match(/(\S*)$/)?.[1] ?? '').toLowerCase();
+
+/**
+ * Tags matching the word being typed, best first (prefix before substring, then most used). Tags already in the
+ * filter are not offered again. `counts` is [tag, n] sorted as countBy returns it.
+ */
+export function suggestTags(text: string, counts: [string, number][], f: Pick<Filter, 'include' | 'exclude'>, limit = 8): [string, number][] {
+	const w = lastWord(text);
+	if (!w) return [];
+	const taken = new Set([...f.include, ...f.exclude]);
+	const hit = (t: string) => t.toLowerCase().indexOf(w);
+	return counts
+		.filter(([t]) => !taken.has(t) && hit(t) >= 0)
+		.sort((a, b) => Number(hit(a[0]) !== 0) - Number(hit(b[0]) !== 0) || b[1] - a[1] || a[0].localeCompare(b[0]))
+		.slice(0, limit);
+}
+
+/** Pick a suggestion: drop the typed word from the text and include the tag. Everything else is kept. */
+export function pickTag(f: Filter, tag: string): Filter {
+	return {
+		...f,
+		text: f.text.replace(/\S*$/, '').trimEnd(),
+		include: f.include.includes(tag) ? f.include : [...f.include, tag],
+		exclude: f.exclude.filter((t) => t !== tag)
+	};
+}
+
+/** Remove a tag from the filter, whichever state it was in. */
+export const dropTag = (f: Filter, tag: string): Filter => ({ ...f, include: f.include.filter((t) => t !== tag), exclude: f.exclude.filter((t) => t !== tag) });
+
 /** Counts for the filter controls, over the given entries. Sorted by count, then name. */
 export function countBy(entries: PhotoEntry[], pick: (e: PhotoEntry) => string[]): [string, number][] {
 	const c = new Map<string, number>();
@@ -151,4 +184,24 @@ export function photosThrough(groups: YearGroup[], key: string): number {
 	let n = 0;
 	for (const y of groups) { n += y.count; if (y.key === key) return n; }
 	return n;
+}
+
+// ── tags in the edit form ("family, lake, 19" -> offer existing tags for the unfinished last one) ──
+const lastSegment = (value: string): string => (value.split(',').pop() ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** Existing tags that continue the tag being typed, not already in the field. With nothing typed: the most used. */
+export function suggestEditTags(value: string, counts: [string, number][], limit = 8): [string, number][] {
+	const typed = lastSegment(value);
+	const have = new Set(value.split(',').slice(0, -1).map((t) => t.trim().toLowerCase()));
+	// a finished tag (the field ends in a comma, or the segment is already a whole tag) is not offered again
+	return counts
+		.filter(([t]) => !have.has(t) && t !== typed && (!typed || t.includes(typed)))
+		.sort((a, b) => Number(!!typed && !a[0].startsWith(typed)) - Number(!!typed && !b[0].startsWith(typed)) || b[1] - a[1] || a[0].localeCompare(b[0]))
+		.slice(0, limit);
+}
+
+/** Replace the tag being typed with a chosen one and leave the field ready for the next. */
+export function completeEditTag(value: string, tag: string): string {
+	const done = value.split(',').slice(0, -1).map((t) => t.trim()).filter(Boolean);
+	return [...done, tag].join(', ') + ', ';
 }

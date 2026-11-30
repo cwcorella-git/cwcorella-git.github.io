@@ -4,6 +4,7 @@ import { env } from '$env/dynamic/public';
 import { adminState } from '$lib/admin/state.svelte';
 import { ApiError, AuthError, OfflineError } from '$lib/library/api';
 import type { EditableUser, RawPhoto } from './containerLogic';
+import { PHOTOS, type Collection } from './collections';
 
 const base = () => (env.PUBLIC_LIBRARY_API_URL || 'https://library-api.cwcorella.com').replace(/\/$/, '');
 
@@ -48,22 +49,27 @@ export function describeContainerError(e: unknown): string {
 	return e instanceof Error ? e.message : 'Photo container failed.';
 }
 
-export const containerApi = {
+export type ContainerApi = ReturnType<typeof makeContainerApi>;
+
+/** The container client for one collection (photos or memes): same routes under its own prefix. */
+export function makeContainerApi(coll: Collection = PHOTOS) {
+	const P = coll.api;
+	const containerApi = {
 	async list(): Promise<RawPhoto[]> {
-		return (await (await call('/photos')).json()).photos;
+		return (await (await call(P)).json()).photos;
 	},
 	async update(id: string, body: EditableUser): Promise<RawPhoto> {
-		return (await call(`/photos/${id}`, { method: 'PUT', ...json(body) })).json();
+		return (await call(`${P}/${id}`, { method: 'PUT', ...json(body) })).json();
 	},
 	async trash(id: string): Promise<RawPhoto> {
-		return (await call(`/photos/${id}/trash`, { method: 'POST' })).json();
+		return (await call(`${P}/${id}/trash`, { method: 'POST' })).json();
 	},
 	async restore(id: string): Promise<RawPhoto> {
-		return (await call(`/photos/${id}/restore`, { method: 'POST' })).json();
+		return (await call(`${P}/${id}/restore`, { method: 'POST' })).json();
 	},
 	/** thumb | display | original. Needs the token, so it is fetched, not an <img src>. */
 	async fileBlob(id: string, kind: 'thumb' | 'display' | 'original', signal?: AbortSignal): Promise<Blob> {
-		return (await call(`/photos/${id}/${kind}`, { signal })).blob();
+		return (await call(`${P}/${id}/${kind}`, { signal })).blob();
 	},
 	async bytes(id: string, kind: 'thumb' | 'display' | 'original'): Promise<Uint8Array> {
 		return new Uint8Array(await (await containerApi.fileBlob(id, kind)).arrayBuffer());
@@ -71,10 +77,10 @@ export const containerApi = {
 	/** Sealed (CWP1) ciphertext to Arweave via the service. The service refuses anything else, and remembers
 	 * what it already uploaded per photo, so asking again returns the same id and spends nothing. */
 	async uploadSealed(id: string, kind: 'original' | 'display', bytes: Uint8Array): Promise<{ id: string; reused: boolean }> {
-		return (await call(`/photos/${id}/arweave/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as BodyInit })).json();
+		return (await call(`${P}/${id}/arweave/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as BodyInit })).json();
 	},
 	async markPromoted(id: string, ids: { display: string; original: string }): Promise<RawPhoto> {
-		return (await call(`/photos/${id}/promoted`, { method: 'PUT', ...json(ids) })).json();
+		return (await call(`${P}/${id}/promoted`, { method: 'PUT', ...json(ids) })).json();
 	},
 	async arweavePrice(sizes: number[]): Promise<{ winc: string; usd: number | null }> {
 		return (await call('/arweave/price', { method: 'POST', ...json({ sizes }) })).json();
@@ -89,7 +95,7 @@ export const containerApi = {
 			try { headers = auth(); } catch (e) { reject(e); return; }
 			const xhr = new XMLHttpRequest();
 			const qs = new URLSearchParams({ name: file.name, mtime: String(file.lastModified) });
-			xhr.open('POST', `${base()}/photos?${qs}`);
+			xhr.open('POST', `${base()}${P}?${qs}`);
 			for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
 			xhr.setRequestHeader('Content-Type', 'application/octet-stream');
 			xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
@@ -109,3 +115,8 @@ export const containerApi = {
 		});
 	}
 };
+	return containerApi;
+}
+
+/** The photos client (the original, and the default). */
+export const containerApi = makeContainerApi(PHOTOS);

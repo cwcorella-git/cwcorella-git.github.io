@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { toast } from '$lib/admin/toast.svelte';
-	import { photoState } from '$lib/photos/photoState.svelte';
-	import { describeDate, formatBytes, SOURCE_LABEL, type PhotoEntry } from '$lib/photos/photosLogic';
+	import type { PhotoState } from '$lib/photos/photoState.svelte';
+	import type { Collection } from '$lib/photos/collections';
+	import { describeDate, formatBytes, SOURCE_LABEL, suggestEditTags, completeEditTag, type PhotoEntry } from '$lib/photos/photosLogic';
 	import { formFromEntry, payloadFromForm, type EditForm } from '$lib/photos/containerLogic';
 	import { describeContainerError } from '$lib/photos/containerApi';
 	import { ApiError } from '$lib/library/api';
@@ -11,7 +12,11 @@
 	import { credits, dollars, usdFor } from '$lib/photos/promoteLogic';
 
 	// `flat` is the filtered timeline in order, so arrows walk what you are looking at.
-	let { flat, openId = $bindable(), onTag }: { flat: PhotoEntry[]; openId: string | null; onTag: (tag: string) => void } = $props();
+	let { photoState, coll, flat, openId = $bindable(), onTag, knownTags = [] }: {
+		photoState: PhotoState; coll: Collection; flat: PhotoEntry[]; openId: string | null; onTag: (tag: string) => void;
+		/** every tag in this collection with its count, offered while editing so a tag is reused, not respelled */
+		knownTags?: [string, number][];
+	} = $props();
 
 	const openIndex = $derived(openId ? flat.findIndex((e) => e.id === openId) : -1);
 	const current = $derived<PhotoEntry | null>(openIndex >= 0 ? flat[openIndex] : null);
@@ -111,7 +116,7 @@
 
 	async function openPromote(e: PhotoEntry) {
 		promoteOpen = true; preview = null; promoteError = ''; previewing = true;
-		try { preview = await previewPromote(e, await browserDeps()); }
+		try { preview = await previewPromote(e, await browserDeps(coll, photoState)); }
 		catch (err) {
 			// The photo routes exist on the live service before the Arweave routes do; say which one is missing.
 			promoteError = err instanceof ApiError && err.status === 404
@@ -123,7 +128,7 @@
 	async function doPromote(e: PhotoEntry) {
 		promoting = true; promoteError = '';
 		try {
-			const { entry, raw } = await promotePhoto(e, await browserDeps(), (s) => (promoteStep = s));
+			const { entry, raw } = await promotePhoto(e, await browserDeps(coll, photoState), (s) => (promoteStep = s));
 			photoState.applyPromoted(raw, entry);
 			toast.success('sealed to Arweave');
 		} catch (err) { promoteError = errText(err); }
@@ -136,6 +141,7 @@
 		return `${credits(p.wallet.balanceWinc)} credits${usd ? ' ≈ ' + usd : ''}`;
 	};
 
+	const editTagHints = $derived(editing && form ? suggestEditTags(form.tags, knownTags) : []);
 	const cameraText = (e: PhotoEntry) => [e.camera?.make, e.camera?.model, e.camera?.lens].filter(Boolean).join(' · ');
 	const title = (e: PhotoEntry) => e.title || e.caption || e.orig.name;
 	const where = (e: PhotoEntry) => e.ar ? 'sealed to Arweave' : e.source === 'container' ? 'in the container only · not on Arweave yet' : 'sealed capsule';
@@ -155,7 +161,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if current}
-	<div class="lb" role="dialog" aria-modal="true" aria-label="photo">
+	<div class="lb" role="dialog" aria-modal="true" aria-label={coll.one}>
 		<div class="lb-top">
 			<button class="lb-btn" onclick={() => (openId = null)} aria-label="close">✕</button>
 			<span class="lb-pos">{openIndex + 1} / {flat.length}</span>
@@ -179,7 +185,14 @@
 					<label>title <input bind:value={form.title} maxlength="200" /></label>
 					<label>caption <input bind:value={form.caption} maxlength="500" /></label>
 					<label>note <textarea rows="5" bind:value={form.note} maxlength="8000"></textarea></label>
-					<label>tags <span class="hint">comma separated</span> <input bind:value={form.tags} placeholder="family, lake, 1998" /></label>
+					<label>tags <span class="hint">comma separated</span> <input bind:value={form.tags} placeholder="family, lake, 1998" autocomplete="off" /></label>
+					{#if editTagHints.length}
+						<div class="hints" aria-label="existing tags">
+							{#each editTagHints as [t, n] (t)}
+								<button type="button" class="chip" onclick={() => form && (form.tags = completeEditTag(form.tags, t))}>{t} <span class="n">{n}</span></button>
+							{/each}
+						</div>
+					{/if}
 					<label>people <span class="hint">comma separated</span> <input bind:value={form.people} /></label>
 					<label>album <input bind:value={form.album} /></label>
 					<label>place <input bind:value={form.place} /></label>
@@ -283,6 +296,8 @@
 	.ids { opacity: 0.6; }
 	code { font-size: 0.9em; word-break: break-all; }
 	.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0; }
+	.hints { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: -0.2rem 0 0.6rem; }
+	.hints .n { opacity: 0.5; margin-left: 0.2rem; }
 	.chip { border: 1px solid rgba(255, 255, 255, 0.3); background: none; color: #eee; border-radius: 2px; cursor: pointer; padding: 0.4rem 0.65rem; min-height: 2.2rem; font-family: var(--font-ui); font-size: 0.66rem; letter-spacing: 0.06em; }
 	.promo { margin-top: 1.2rem; padding: 0.9rem; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 3px; background: rgba(255, 255, 255, 0.04); }
 	.promo h3 { margin: 0 0 0.4rem; font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 500; color: #fff; }

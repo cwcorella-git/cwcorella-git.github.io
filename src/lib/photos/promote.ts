@@ -11,7 +11,7 @@
 import type { Sealer } from './seal.mjs';
 import type { PhotoEntry } from './photosLogic';
 import type { RawPhoto } from './containerLogic';
-import { MANIFEST_PATH, mergeIntoShard, sealedSize, shardPath, thumbPath, toCapsuleEntry, type Manifest } from './promoteLogic';
+import { PHOTOS_DIR, manifestPath, mergeIntoShard, sealedSize, shardPath, thumbPath, toCapsuleEntry, type Manifest } from './promoteLogic';
 import { shardKey } from './lib.mjs';
 
 export interface PromoteDeps {
@@ -28,6 +28,8 @@ export interface PromoteDeps {
 		commit(files: { path: string; content: string | Uint8Array }[], message: string): Promise<void>;
 	};
 	now: () => Date;
+	/** The collection being promoted into; photos when absent. */
+	coll?: { repoDir: string; one: string };
 }
 
 export type Step = 'fetch' | 'seal' | 'upload original' | 'upload display' | 'commit to repo' | 'record';
@@ -73,12 +75,13 @@ export async function promotePhoto(entry: PhotoEntry, deps: PromoteDeps, onStep:
 
 	onStep('commit to repo');
 	// Read the repo, not the deployed site: the site lags a push by minutes, and the index must be built on the latest.
+	const dir = deps.coll?.repoDir ?? PHOTOS_DIR;
 	const key = shardKey(entry.taken);
 	let manifest: Manifest | null = null, shard: PhotoEntry[] = [];
 	try {
-		const mText = await repo.getRaw(MANIFEST_PATH);
+		const mText = await repo.getRaw(manifestPath(dir));
 		if (mText) manifest = JSON.parse(await sealer.openDoc(JSON.parse(mText))) as Manifest;
-		const sText = manifest?.shards.some((s) => s.key === key) ? await repo.getRaw(shardPath(key)) : null;
+		const sText = manifest?.shards.some((s) => s.key === key) ? await repo.getRaw(shardPath(key, dir)) : null;
 		if (sText) shard = JSON.parse(await sealer.openDoc(JSON.parse(sText))) as PhotoEntry[];
 	} catch {
 		// Writing over an index we cannot read would destroy it. The uploads are recorded, so a retry costs nothing.
@@ -87,10 +90,10 @@ export async function promotePhoto(entry: PhotoEntry, deps: PromoteDeps, onStep:
 	const cap = toCapsuleEntry(entry, ar, { display: sDisplay.length, thumb: sThumb.length }, deps.now());
 	const merged = mergeIntoShard(shard, manifest, cap);
 	await repo.commit([
-		{ path: thumbPath(entry.id), content: sThumb },
-		{ path: shardPath(merged.key), content: JSON.stringify(await sealer.sealDoc(JSON.stringify(merged.entries))) },
-		{ path: MANIFEST_PATH, content: JSON.stringify(await sealer.sealDoc(JSON.stringify(merged.manifest))) }
-	], `photos: promote ${entry.id}`);
+		{ path: thumbPath(entry.id, dir), content: sThumb },
+		{ path: shardPath(merged.key, dir), content: JSON.stringify(await sealer.sealDoc(JSON.stringify(merged.entries))) },
+		{ path: manifestPath(dir), content: JSON.stringify(await sealer.sealDoc(JSON.stringify(merged.manifest))) }
+	], `${deps.coll?.one ?? 'photo'}s: promote ${entry.id}`);
 
 	onStep('record');
 	const raw = await container.markPromoted(entry.id, ar);

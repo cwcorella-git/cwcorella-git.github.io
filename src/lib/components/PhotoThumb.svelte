@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { photoState } from '$lib/photos/photoState.svelte';
+	import type { PhotoState } from '$lib/photos/photoState.svelte';
 
-	let { id, source = 'capsule', alt = '' }: { id: string; source?: 'container' | 'capsule'; alt?: string } = $props();
+	let { photoState, id, source = 'capsule', alt = '' }: { photoState: PhotoState; id: string; source?: 'container' | 'capsule'; alt?: string } = $props();
 	let src = $state('');
 	let failed = $state(false);
 	let el = $state<HTMLElement | undefined>();

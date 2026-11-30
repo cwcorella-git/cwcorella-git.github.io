@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, type PhotoEntry } from './photosLogic';
+import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, suggestTags, pickTag, dropTag, suggestEditTags, completeEditTag, type PhotoEntry } from './photosLogic';
 
 const mk = (id: string, taken: string | null, precision: PhotoEntry['precision'], over: Partial<PhotoEntry> = {}): PhotoEntry => ({
 	v: 1, id, taken, precision, dateSource: taken ? 'exif' : 'unknown', title: '', caption: '', note: '', tags: [], people: [], album: '', place: '',
@@ -110,5 +110,51 @@ describe('infinite scroll windowing', () => {
 		expect(photosThrough(gg, '2019')).toBe(2);
 		expect(photosThrough(gg, '1998')).toBe(4);
 		expect(photosThrough(gg, 'undated')).toBe(5);
+	});
+});
+
+describe('tags from the search box', () => {
+	const counts = countBy(ALL, (e) => e.tags); // family 3, lake 2, screenshot 1
+	it('offers nothing for an empty or finished word', () => {
+		expect(suggestTags('', counts, emptyFilter())).toEqual([]);
+		expect(suggestTags('swam ', counts, emptyFilter())).toEqual([]);
+	});
+	it('matches the last word only: prefix before substring, then by use', () => {
+		expect(suggestTags('swam la', counts, emptyFilter()).map(([t]) => t)).toEqual(['lake']);
+		expect(suggestTags('a', counts, emptyFilter()).map(([t]) => t)).toEqual(['family', 'lake']);
+		expect(suggestTags('s', counts, emptyFilter()).map(([t]) => t)).toEqual(['screenshot']);
+	});
+	it('does not offer a tag that is already included or excluded', () => {
+		expect(suggestTags('la', counts, { include: ['lake'], exclude: [] })).toEqual([]);
+		expect(suggestTags('fam', counts, { include: [], exclude: ['family'] })).toEqual([]);
+	});
+	it('picking keeps earlier words as text and combines with the tag', () => {
+		const f = pickTag({ ...emptyFilter(), text: 'swam la' }, 'lake');
+		expect(f.text).toBe('swam');
+		expect(f.include).toEqual(['lake']);
+		expect(ids(filterEntries(ALL, f))).toEqual(['b']);
+	});
+	it('picking a tag that was excluded flips it to include; dropTag clears either state', () => {
+		const f = pickTag({ ...emptyFilter(), text: 'la', exclude: ['lake'] }, 'lake');
+		expect(f.exclude).toEqual([]);
+		expect(dropTag(f, 'lake').include).toEqual([]);
+		expect(dropTag({ ...emptyFilter(), exclude: ['x'] }, 'x').exclude).toEqual([]);
+	});
+});
+
+describe('tags in the edit form', () => {
+	const counts: [string, number][] = [['family', 3], ['lake', 2], ['lakeside', 1], ['screenshot', 1]];
+	it('offers the most used tags when nothing is typed, minus those already in the field', () => {
+		expect(suggestEditTags('', counts).map(([t]) => t)).toEqual(['family', 'lake', 'lakeside', 'screenshot']);
+		expect(suggestEditTags('family, ', counts).map(([t]) => t)).toEqual(['lake', 'lakeside', 'screenshot']);
+	});
+	it('continues the unfinished last tag: prefix first, and never offers what is already typed in full', () => {
+		expect(suggestEditTags('family, lak', counts).map(([t]) => t)).toEqual(['lake', 'lakeside']);
+		expect(suggestEditTags('lake', counts).map(([t]) => t)).toEqual(['lakeside']);
+		expect(suggestEditTags('FAMILY, Lak', counts).map(([t]) => t)).toEqual(['lake', 'lakeside']);
+	});
+	it('completes the last tag and leaves the field ready for the next', () => {
+		expect(completeEditTag('family, lak', 'lake')).toBe('family, lake, ');
+		expect(completeEditTag('', 'lake')).toBe('lake, ');
 	});
 });

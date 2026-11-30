@@ -4,9 +4,11 @@ import { shardKey } from './lib.mjs';
 import type { PhotoEntry } from './photosLogic';
 
 export const PHOTOS_DIR = 'static/docs/private/photos';
-export const thumbPath = (id: string) => `${PHOTOS_DIR}/t/${id}.bin`;
-export const shardPath = (key: string) => `${PHOTOS_DIR}/index-${key}.enc`;
-export const MANIFEST_PATH = `${PHOTOS_DIR}/manifest.enc`;
+// `dir` is the collection's repo folder (photos by default; memes use their own).
+export const thumbPath = (id: string, dir = PHOTOS_DIR) => `${dir}/t/${id}.bin`;
+export const shardPath = (key: string, dir = PHOTOS_DIR) => `${dir}/index-${key}.enc`;
+export const manifestPath = (dir = PHOTOS_DIR) => `${dir}/manifest.enc`;
+export const MANIFEST_PATH = manifestPath();
 
 export interface Manifest { v: 1; shards: { key: string; count: number }[] }
 
