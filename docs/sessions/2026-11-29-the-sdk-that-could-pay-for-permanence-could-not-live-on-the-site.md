@@ -18,6 +18,7 @@ promote step that seals a photo and puts it on Arweave. Design authority and the
 | 7 | Deploy Arweave upload on the workstation (SDK install, wallet, funding, env, restart) | **proposed** — needs the operator; steps in library-api `CLAUDE.md` § Arweave upload |
 | 8 | Real photos through the whole path; HEIC/RAW; a real Arweave upload and gateway fetch | **proposed** — nothing has ever been uploaded to Arweave |
 | 9 | Undated uploads: the file's modified time becomes the last-resort date, labelled | **done** — `e630d24` |
+| 10 | Tag suggestions in the search box; `/memes` tab as a parity twin of `/photos` (one module, `collections.ts`, `parity.test.ts`) | **done, not seen in a browser** — site `66f90f2`, library-api `92fa3ec` (local, NOT pushed or deployed) |
 | 10 | Lightbox showed two scrollbars: lock page scroll while it is open | **done, NOT seen on a screen** — `52a5f7a` |
 
 ## 1. The storage answer moved three times, and each move was the operator's, not a default
@@ -137,3 +138,33 @@ more. `sudo` is passwordless on this machine. Previous deploy took a pull plus a
   `/usr/bin/google-chrome`, fake `cwc-admin-key`, `cwc-library-token`, `cwc-admin-pat` in localStorage, and a route that mocks the
   GitHub Git Data API. Use `kill $(lsof -ti:PORT)`, never `pkill -f`.
 - Unlanded work: none. Everything is committed and pushed.
+
+## 2026-11-30 — a review that was wrong about the backend, and one module with two tabs
+
+Asked to review the photos work, add tag search ("see a tag, add it to the search", text still works) and a `memes`
+tab that stays in parity. Tags already existed (tri-state chips, tag-aware text search); the gap was discovery. Built:
+last-word tag suggestions in the search box (`suggestTags`/`pickTag`), removable active-tag chips outside the filters
+panel, existing-tag hints in the edit form, and the whole page moved into `MediaBrowser.svelte` configured by
+`collections.ts` so `/photos` and `/memes` cannot drift (`parity.test.ts` is the tripwire). library-api got
+`register(app, settings, coll)` and `memes_root` (`LIBRARY_MEMES`); two new tests, 18 photo tests green.
+
+**Correction to my own review.** I reported that library-api has no Arweave routes. That was true only of
+`/data/library-api` on the workstation (HEAD was `7f3d90f`). Row 6 above names `b619f37`, which does not exist
+there (`malformed object name`), so the Arweave work lives on another checkout (the laptop's, presumably) and was
+never pulled here. "Missing" was the wrong word; "not on this tree" is the finding.
+
+**Collision risk.** `92fa3ec` rewrites `register()` in `photos.py` on top of `7f3d90f`; `b619f37` also touches the
+photo routes. Expect a merge conflict when the two meet. Resolve before deploying either.
+
+## Open
+
+- Never seen in a browser: the suggestion dropdown, chips, edit-form hints, `/memes` page. Logic is unit-tested only.
+- `92fa3ec` is local to `/data/library-api`; not pushed, not deployed. Until it is, `/memes` says the service is not updated.
+- `hidden_by_default` tags (spec) not built. `scripts/photos/*.mjs` still writes only the photos capsule.
+- Unrelated red: library-api `test_sync_from_vg::test_youtube_maps_channel_and_upload_date`.
+
+## Resume here
+
+Next row: find where `b619f37` lives (laptop `library-api-local`?), reconcile with `92fa3ec` in `photos.py`, then
+push and deploy library-api (`ssh -A`, see `../library-api/CLAUDE.md`), then look at `/photos` and `/memes` by eye.
+Nothing is running in the background. Site is pushed (`66f90f2`, HTTPS via the `gh` helper; SSH push is refused).
