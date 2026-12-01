@@ -4,7 +4,7 @@
 //   api      the library-api route prefix (its own folder and database on the server)
 //   dir      where the sealed capsule's index is served from
 //   repoDir  the same place, as a path in this repo (what promote commits to)
-//   hiddenByDefault  tags whose items stay off the timeline until the tag is included (empty until the operator names some)
+//   hiddenByDefault  tags whose items stay off the timeline until the tag is included
 export interface Collection {
 	id: 'photos' | 'memes';
 	/** nav and page wording */
@@ -19,7 +19,7 @@ export interface Collection {
 
 export const PHOTOS: Collection = {
 	id: 'photos', label: 'photos', one: 'photo', many: 'photos',
-	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: []
+	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: ['nsfw']
 };
 export const MEMES: Collection = {
 	id: 'memes', label: 'memes', one: 'meme', many: 'memes',
