@@ -8,6 +8,8 @@
 	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
 	import PhotoUploader from '$lib/components/PhotoUploader.svelte';
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
+	import { player } from '$lib/music/player.svelte';
+	import { stamp } from '$lib/music/queueLogic';
 	import {
 		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough,
 		suggestTags, pickTag, dropTag, describeDate, yearOf, type Filter, type TagState
@@ -238,6 +240,22 @@
 							<h2>{y.label} <span class="n">{y.count}</span></h2>
 							{#each y.months as m (m.key)}
 								<h3>{m.label}</h3>
+								{#if coll.kind === 'audio'}
+									<ul class="tracks">
+										{#each m.items as e (e.id)}
+											<li class="track" class:now={player.current?.id === e.id}>
+												<button class="tplay" onclick={() => player.play(flat, e.id, photoState.api)} disabled={e.source !== 'container'}
+													aria-label={'play ' + title(e)}>{player.current?.id === e.id && player.playing ? '⏸' : '▶'}</button>
+												<button class="tinfo" onclick={() => (openId = e.id)} aria-label={'details for ' + title(e)}>
+													<span class="tt">{title(e)}{e.favorite ? ' ★' : ''}</span>
+													<span class="ts">{e.people.join(', ')}{e.people.length && e.album ? ' · ' : ''}{e.album}</span>
+												</button>
+												<span class="td">{e.durationSec ? stamp(e.durationSec) : ''}</span>
+												<button class="tnext" onclick={() => player.queueNext(e, photoState.api)} disabled={e.source !== 'container'} aria-label={'play ' + title(e) + ' next'} title="play next">⤓</button>
+											</li>
+										{/each}
+									</ul>
+								{:else}
 								<div class="grid">
 									{#each m.items as e (e.id)}
 										<button class="cell" onclick={() => (openId = e.id)} aria-label={title(e) + ', ' + describeDate(e)}>
@@ -247,6 +265,7 @@
 										</button>
 									{/each}
 								</div>
+								{/if}
 							{/each}
 						</section>
 					{/each}
@@ -327,6 +346,16 @@
 	.year { content-visibility: auto; contain-intrinsic-size: auto 600px; margin-bottom: 1.5rem; scroll-margin-top: 4.5rem; }
 	h2 { font-family: var(--font-ui); font-weight: 500; font-size: 1.1rem; letter-spacing: 0.04em; color: var(--clr-text); margin: 1.2rem 0 0.2rem; }
 	h3 { font-family: var(--font-ui); font-weight: 400; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--clr-text); opacity: 0.7; margin: 0.9rem 0 0.4rem; }
+	.tracks { list-style: none; margin: 0; padding: 0; }
+	.track { display: flex; align-items: center; gap: 0.4rem; border-bottom: 1px solid var(--glass-border); }
+	.track.now .tt { text-decoration: underline; }
+	.track button { background: none; border: 0; color: var(--clr-text); cursor: pointer; font-family: var(--font-ui); min-height: 2.75rem; }
+	.track button:disabled { opacity: 0.3; cursor: default; }
+	.tplay, .tnext { min-width: 2.75rem; font-size: 1rem; }
+	.tinfo { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; justify-content: center; padding: 0.2rem 0; }
+	.tt { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.ts { font-size: 0.7rem; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.td { font-size: 0.72rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; }
 	.cell { position: relative; padding: 0; border: 0; background: none; cursor: pointer; display: block; }
 	.fav { position: absolute; right: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.8); font-size: 0.9rem; }

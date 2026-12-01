@@ -6,7 +6,9 @@
 //   repoDir  the same place, as a path in this repo (what promote commits to)
 //   hiddenByDefault  tags whose items stay off the timeline until the tag is included
 export interface Collection {
-	id: 'photos' | 'memes';
+	id: 'photos' | 'memes' | 'music';
+	/** what the container holds: pictures (thumbs, lightbox, promote) or sound (rows, player bar) */
+	kind: 'image' | 'audio';
 	/** nav and page wording */
 	label: string;
 	one: string;
@@ -18,11 +20,15 @@ export interface Collection {
 }
 
 export const PHOTOS: Collection = {
-	id: 'photos', label: 'photos', one: 'photo', many: 'photos',
+	id: 'photos', kind: 'image', label: 'photos', one: 'photo', many: 'photos',
 	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: ['nsfw']
 };
 export const MEMES: Collection = {
-	id: 'memes', label: 'memes', one: 'meme', many: 'memes',
+	id: 'memes', kind: 'image', label: 'memes', one: 'meme', many: 'memes',
 	api: '/memes', dir: '/docs/private/memes', repoDir: 'static/docs/private/memes', hiddenByDefault: []
 };
-export const COLLECTIONS = [PHOTOS, MEMES] as const;
+export const MUSIC: Collection = {
+	id: 'music', kind: 'audio', label: 'music', one: 'track', many: 'tracks',
+	api: '/music', dir: '/docs/private/music', repoDir: 'static/docs/private/music', hiddenByDefault: []
+};
+export const COLLECTIONS = [PHOTOS, MEMES, MUSIC] as const;

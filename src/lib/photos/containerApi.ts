@@ -79,6 +79,10 @@ export function makeContainerApi(coll: Collection = PHOTOS) {
 	async uploadSealed(id: string, kind: 'original' | 'display', bytes: Uint8Array): Promise<{ id: string; reused: boolean }> {
 		return (await call(`${P}/${id}/arweave/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as BodyInit })).json();
 	},
+	/** A short-lived link the <audio> element can stream from (it cannot send the token). Sound collections only. */
+	async streamUrl(id: string): Promise<string> {
+		return base() + (await (await call(`${P}/${id}/stream-url`, { method: 'POST' })).json()).url;
+	},
 	async markPromoted(id: string, ids: { display: string; original: string }): Promise<RawPhoto> {
 		return (await call(`${P}/${id}/promoted`, { method: 'PUT', ...json(ids) })).json();
 	},

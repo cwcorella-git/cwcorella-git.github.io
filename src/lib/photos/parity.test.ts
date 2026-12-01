@@ -10,7 +10,7 @@ const nav = JSON.parse(read('src/lib/content/nav.json')) as { id: string; href: 
 describe('photos and memes stay in parity', () => {
 	it('every collection has a route that is the shared page and nothing else', () => {
 		const shape = (c: (typeof COLLECTIONS)[number]) =>
-			read(`src/routes/${c.id}/+page.svelte`).replaceAll(c.id.toUpperCase(), 'COLL').replaceAll('memeState', 'photoState');
+			read(`src/routes/${c.id}/+page.svelte`).replaceAll(c.id.toUpperCase(), 'COLL').replace(/(meme|music)State/g, 'photoState');
 		const [first, ...rest] = COLLECTIONS.map(shape);
 		for (const r of rest) expect(r).toBe(first);
 		expect(first).toContain('MediaBrowser');
@@ -29,12 +29,12 @@ describe('photos and memes stay in parity', () => {
 	it('the shared page, lightbox, uploader and thumb never name a collection', () => {
 		for (const f of ['MediaBrowser', 'PhotoLightbox', 'PhotoUploader', 'PhotoThumb']) {
 			const code = read(`src/lib/components/${f}.svelte`).replace(/<style[\s\S]*<\/style>/, '');
-			expect(code, f).not.toMatch(/['"`]\/(photos|memes)\b/);
-			expect(code, f).not.toMatch(/\b(memeState|MEMES|PHOTOS)\b/);
+			expect(code, f).not.toMatch(/['"`]\/(photos|memes|music)\b/);
+			expect(code, f).not.toMatch(/\b(memeState|musicState|MEMES|MUSIC|PHOTOS)\b/);
 		}
 	});
 	it('only collections.ts and the state module know the collection list', () => {
 		const lib = readdirSync(new URL('../photos/', import.meta.url)).filter((f) => /\.(ts|mjs)$/.test(f) && !/test|collections|photoState/.test(f));
-		for (const f of lib) expect(read(`src/lib/photos/${f}`), f).not.toMatch(/\bMEMES\b|'memes'/);
+		for (const f of lib) expect(read(`src/lib/photos/${f}`), f).not.toMatch(/\bMEMES\b|\bMUSIC\b|'memes'|'music'/);
 	});
 });

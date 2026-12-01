@@ -20,6 +20,8 @@ export interface PhotoEntry {
 	ar: { display: string; original: string } | null;
 	sizes?: { display: number; thumb: number };
 	added: string;
+	/** Sound only: length in seconds (from the file's own tags). */
+	durationSec?: number;
 	/** Where the bytes live: the private container (editable) or the sealed capsule (read-only). */
 	source?: 'container' | 'capsule';
 }

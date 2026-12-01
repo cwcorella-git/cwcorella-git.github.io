@@ -37,6 +37,7 @@
 		editing = false; confirming = false; formError = '';
 		promoteOpen = false; promoteError = '';
 		if (!e) { fullState = 'idle'; return; }
+		if (coll.kind === 'audio') { fullState = 'idle'; return; } // sound has no picture to fetch
 		photoState.thumb(e.id, e.source ?? 'capsule').then((u) => { if (current?.id === e.id) thumbUrl = u; }).catch(() => {});
 		fullState = 'loading'; fullError = '';
 		const mine = (ctl = new AbortController());
@@ -170,7 +171,7 @@
 			<button class="lb-btn" onclick={() => step(1)} disabled={openIndex >= flat.length - 1} aria-label="next">›</button>
 		</div>
 		<div class="lb-body">
-			<div class="lb-img">
+			{#if coll.kind === 'image'}<div class="lb-img">
 				{#if fullUrl}
 					<img src={fullUrl} alt={title(current)} />
 				{:else if thumbUrl}
@@ -178,7 +179,7 @@
 				{/if}
 				{#if fullState === 'loading'}<p class="lb-note">loading full copy…</p>{/if}
 				{#if fullState === 'error'}<p class="lb-note err">full copy unavailable: {fullError}</p>{/if}
-			</div>
+			</div>{/if}
 			<aside class="lb-info">
 				{#if editing && form}
 					<h2>edit</h2>
@@ -254,7 +255,7 @@
 					{/if}
 					<div class="btns">
 						{#if editable}<button class="btn" onclick={() => startEdit(current)}>edit details</button>{/if}
-						{#if editable && !current.ar && !promoteOpen}<button class="btn" onclick={() => openPromote(current)}>promote to arweave</button>{/if}
+						{#if coll.kind === 'image' && editable && !current.ar && !promoteOpen}<button class="btn" onclick={() => openPromote(current)}>promote to arweave</button>{/if}
 						<button class="btn" onclick={() => downloadOriginal(current)} disabled={downloading}>{downloading ? 'fetching original…' : 'download original'}</button>
 						{#if editable}
 							{#if confirming}

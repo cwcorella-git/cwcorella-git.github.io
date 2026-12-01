@@ -5,5 +5,6 @@
 	{ "id": "journals", "label": "journals", "href": "/journals", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "photos", "label": "photos", "href": "/photos", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "memes", "label": "memes", "href": "/memes", "shown": true, "audience": "admin", "adminLocked": true },
+	{ "id": "music", "label": "music", "href": "/music", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "links", "label": "links", "href": "/links", "shown": false, "audience": "admin", "adminLocked": true }
 ]

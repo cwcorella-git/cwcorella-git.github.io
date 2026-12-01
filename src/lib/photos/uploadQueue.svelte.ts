@@ -13,7 +13,7 @@ export interface QueueItem {
 export type UploadQueue = ReturnType<typeof makeUploadQueue>;
 
 /** One drop-and-upload queue per collection, uploading through that collection's container client. */
-export function makeUploadQueue(api: ContainerApi) {
+export function makeUploadQueue(api: ContainerApi, kind: 'image' | 'audio' = 'image') {
 	const CONCURRENCY = 3;
 	let _items = $state<QueueItem[]>([]);
 	let running = 0;
@@ -56,7 +56,7 @@ export function makeUploadQueue(api: ContainerApi) {
 		onPhoto(fn: (raw: RawPhoto) => void) { onPhoto = fn; },
 		/** Queue files; returns the ones refused (wrong type, empty, too big) so the page can say so. */
 		add(files: File[]): { name: string; reason: string }[] {
-			const { ok, rejected } = acceptFiles(files);
+			const { ok, rejected } = acceptFiles(files, kind);
 			// Only a file still waiting or uploading is skipped (a double drop). A finished one goes through again,
 			// so the server can answer "already there" instead of the page silently doing nothing.
 			const fresh = ok.filter((f) => !_items.some((i) => (i.status === 'queued' || i.status === 'uploading') && same(i.file, f)));

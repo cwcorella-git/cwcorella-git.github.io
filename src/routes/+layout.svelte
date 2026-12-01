@@ -16,6 +16,8 @@
 	import { scenePanel } from '$lib/admin/sceneTune.svelte';
 	import BookForm from '$lib/components/BookForm.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
+	import MusicBar from '$lib/components/MusicBar.svelte';
+	import { player } from '$lib/music/player.svelte';
 	import Sky from '$lib/components/Sky.svelte';
 	import Garden from '$lib/components/Garden.svelte';
 	import ThoughtLayer from '$lib/components/ThoughtLayer.svelte';
@@ -72,6 +74,7 @@
 <AdminDrawer bind:this={drawerRef} />
 <ThoughtLayer />
 <Toasts />
+<MusicBar />
 
 {#if bookFormState.open}
 	<BookForm
@@ -110,6 +113,7 @@
 
 <div class="page-content">
 	{@render children()}
+	{#if player.current}<div class="music-gap" aria-hidden="true"></div>{/if}
 </div>
 
 {#if commitHash}
@@ -117,6 +121,7 @@
 {/if}
 
 <style>
+	.music-gap { height: 7rem; }
 	@font-face {
 		font-family: 'Kalinga';
 		src: url('/fonts/kalinga.ttf') format('truetype');

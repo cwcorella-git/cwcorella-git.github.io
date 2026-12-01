@@ -5,7 +5,7 @@ import { adminState } from '$lib/admin/state.svelte';
 import { makeSealer, type Sealer } from './seal.mjs';
 import type { PhotoEntry } from './photosLogic';
 import { makeContainerApi, describeContainerError } from './containerApi';
-import { PHOTOS, MEMES, type Collection } from './collections';
+import { PHOTOS, MEMES, MUSIC, type Collection } from './collections';
 import { makeUploadQueue } from './uploadQueue.svelte';
 import { containerToEntry, type RawPhoto, type EditableUser } from './containerLogic';
 
@@ -111,7 +111,7 @@ export function makePhotoState(coll: Collection) {
 	return {
 		api,
 		/** this collection's drop-and-upload queue */
-		queue: makeUploadQueue(api),
+		queue: makeUploadQueue(api, coll.kind),
 		get entries() { return _entries; },
 		/** loading until both sources have answered; after that, errors are shown but never hide what did load. */
 		get loading() { return _containerState === 'idle' || _containerState === 'loading' || _capsuleState === 'idle' || _capsuleState === 'loading'; },
@@ -190,4 +190,5 @@ export function makePhotoState(coll: Collection) {
 
 export const photoState = makePhotoState(PHOTOS);
 export const memeState = makePhotoState(MEMES);
-export const stateFor = (c: Collection): PhotoState => (c.id === 'memes' ? memeState : photoState);
+export const musicState = makePhotoState(MUSIC);
+export const stateFor = (c: Collection): PhotoState => (c.id === 'memes' ? memeState : c.id === 'music' ? musicState : photoState);

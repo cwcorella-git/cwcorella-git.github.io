@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { UploadQueue } from '$lib/photos/uploadQueue.svelte';
 	import type { Collection } from '$lib/photos/collections';
-	import { ACCEPT } from '$lib/photos/containerLogic';
+	import { acceptFor } from '$lib/photos/containerLogic';
 	import { filesFromDrop } from '$lib/photos/dropFiles';
 	import { toast } from '$lib/admin/toast.svelte';
 
@@ -57,7 +57,7 @@
 		<p class="main">drop {coll.many} or a whole folder here</p>
 		<p class="sub">or tap to choose · full quality, stored in your private container, not the site</p>
 	{/if}
-	<input bind:this={input} type="file" multiple accept={ACCEPT} onchange={chosen} hidden />
+	<input bind:this={input} type="file" multiple accept={acceptFor(coll.kind)} onchange={chosen} hidden />
 </div>
 
 {#if dragging && !disabledReason}

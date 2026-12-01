@@ -36,16 +36,21 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 	const lat = num(x.GPSLatitude), lon = num(x.GPSLongitude);
 	const camera = x.Make || x.Model || x.LensModel
 		? { make: str(x.Make) || null, model: str(x.Model) || null, lens: str(x.LensModel) || null } : null;
+	// Sound: the file's own tags are the starting point; anything the operator typed wins.
+	const audio = str(x.Artist) || str(x.Album) || str(x.Title) || num(x.Duration) !== null || str(x.Genre);
+	const tagTitle = str(x.Title), tagArtist = str(x.Artist), tagAlbum = str(x.Album), tagGenre = str(x.Genre).toLowerCase();
+	const dur = num(x.Duration);
 	return {
 		v: 1, id: r.id,
 		taken: d.taken, precision: d.precision, dateSource: d.dateSource,
-		title: str(u.title), caption: str(u.caption), note: str(u.note),
-		tags: u.tags ?? [], people: u.people ?? [], album: str(u.album), place: str(u.place),
+		title: str(u.title) || tagTitle, caption: str(u.caption), note: str(u.note),
+		tags: u.tags ?? (audio && tagGenre ? [tagGenre] : []), people: u.people ?? (tagArtist ? [tagArtist] : []), album: str(u.album) || tagAlbum, place: str(u.place),
 		favorite: !!u.favorite, author: str(u.author), sourceUrl: str(u.sourceUrl),
 		gps: lat !== null && lon !== null && !(lat === 0 && lon === 0) ? { lat, lon } : null,
 		camera,
 		orig: { name: r.name, bytes: r.bytes, width: r.width, height: r.height, sha256: r.sha256 },
 		ar: r.promoted ? { display: r.promoted.display, original: r.promoted.original } : null,
+		...(dur !== null ? { durationSec: dur } : {}),
 		added: r.added.slice(0, 10),
 		source: 'container'
 	};
@@ -55,21 +60,24 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 export const MAX_UPLOAD_BYTES = 400 * 1024 * 1024; // keep equal to MAX_BYTES in library-api photos.py
 const EXT = new Set(['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'tif', 'tiff', 'gif', 'dng', 'cr2', 'cr3', 'nef', 'arw', 'orf', 'rw2']);
 export const ACCEPT = [...EXT].map((e) => '.' + e).join(',') + ',image/*';
+const AUDIO_EXT = new Set(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']); // keep equal to AUDIO_EXT in library-api photos.py
+export const ACCEPT_AUDIO = [...AUDIO_EXT].map((e) => '.' + e).join(',') + ',audio/*';
+export const acceptFor = (kind: 'image' | 'audio'): string => (kind === 'audio' ? ACCEPT_AUDIO : ACCEPT);
 
-export function rejectReason(f: { name: string; size: number }): string | null {
+export function rejectReason(f: { name: string; size: number }, kind: 'image' | 'audio' = 'image'): string | null {
 	const e = f.name.includes('.') ? f.name.split('.').pop()!.toLowerCase() : '';
-	if (!EXT.has(e)) return 'not a supported photo type';
+	if (!(kind === 'audio' ? AUDIO_EXT : EXT).has(e)) return kind === 'audio' ? 'not a supported audio type' : 'not a supported photo type';
 	if (f.size === 0) return 'empty file';
 	if (f.size > MAX_UPLOAD_BYTES) return 'over 400 MB';
 	return null;
 }
 
 /** Split a drop into files worth uploading and files to report, skipping hidden files like .DS_Store. */
-export function acceptFiles<T extends { name: string; size: number }>(files: T[]): { ok: T[]; rejected: { name: string; reason: string }[] } {
+export function acceptFiles<T extends { name: string; size: number }>(files: T[], kind: 'image' | 'audio' = 'image'): { ok: T[]; rejected: { name: string; reason: string }[] } {
 	const ok: T[] = [], rejected: { name: string; reason: string }[] = [];
 	for (const f of files) {
 		if (f.name.startsWith('.')) continue;
-		const why = rejectReason(f);
+		const why = rejectReason(f, kind);
 		if (why) rejected.push({ name: f.name, reason: why }); else ok.push(f);
 	}
 	return { ok, rejected };

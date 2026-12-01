@@ -1,6 +1,10 @@
 # Music player — outline (2026-12-01)
 
-Status: outline, decided with the operator, **not built**.
+Status: **v1 built 2026-12-01, never played in a browser.** Built: `MUSIC` collection (`kind: 'audio'`), `/music` route and nav entry,
+library-api music container (audio ingest with tags via exiftool, `POST /music/{id}/stream-url`, signed `GET /music/{id}/stream` with Range),
+pure queue logic (`src/lib/music/queueLogic.ts`, tested), `player.svelte.ts` (one `<audio>`, Media Session), `MusicBar.svelte` docked in the layout,
+track rows in `MediaBrowser`. Not built: cover art, Arweave/capsule for audio (container only; capsule tracks are listed but not playable),
+saved playlists, transcoding. Decision taken: serve originals.
 
 ## Decisions (operator, 2026-12-01)
 - **Shape:** `music` is a third collection of the photos/memes module, not a separate page. It reuses `MediaBrowser`, tags, search, `hiddenByDefault` and the parity test.
