@@ -195,3 +195,13 @@ so memes cannot be promoted yet.
 Push `/data/library-api` `main` over HTTPS with the `gh` helper, then
 `ssh -A ssh.veritablegames.com 'cd /data/library-api && git pull origin main && sudo systemctl restart library-api'`;
 check `/photos` and `/memes` no longer say "service has not been updated". Then browser look via the ops Media tab.
+
+## 2026-12-01: library-api deployed, music built (v1)
+
+library-api rebased and pushed (`dfc6562`) and restarted: `/memes` and the Arweave routes went live (that was the "service has not been updated" message). `nsfw` is hidden by default on `/photos` (`9d050ce`). Music: spec `docs/superpowers/specs/2026-12-01-music-player.md`; site `ddcf39e`; library-api `704bdb9` (music container, signed stream URLs, Range). Suite 1285 passed (`test_sync_from_vg` deselected); site 499 tests, check clean.
+
+**Open (replaces earlier lists):** nothing has been seen or heard in a browser: the player bar, track rows, an actual upload to `/music`, seeking, Media Session, tag dropdown, `/memes`. Exiftool's `Duration` for each format is untested beyond a wav. No cover art; audio is container-only (capsule tracks list but do not play); memes and music cannot be promoted to Arweave.
+
+## Resume here (latest)
+
+Upload one mp3 on `/music` and play it on the phone; fix what that shows (start with `MusicBar.svelte`, `player.svelte.ts`). Nothing running in the background.
