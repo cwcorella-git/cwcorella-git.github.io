@@ -1,6 +1,7 @@
 [
 	{ "id": "home", "label": "cwcorella", "href": "/", "shown": true, "audience": "public", "pinned": true },
 	{ "id": "resources", "label": "resources", "href": "/resources", "shown": true, "audience": "public" },
+	{ "id": "feeds", "label": "feeds", "href": "/feeds", "shown": true, "audience": "public" },
 	{ "id": "library", "label": "library", "href": "/library", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "journals", "label": "journals", "href": "/journals", "shown": true, "audience": "admin", "adminLocked": true },
 	{ "id": "photos", "label": "photos", "href": "/photos", "shown": true, "audience": "admin", "adminLocked": true },
