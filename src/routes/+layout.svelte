@@ -120,11 +120,6 @@
 	<span class="build-hash">{commitHash}</span>
 {/if}
 
-<!-- Phones have no backtick key, so the keyboard trigger can't be used there. -->
-{#if adminState.initialized && !adminState.active}
-	<button class="mobile-login" onclick={() => drawerRef.trigger()} aria-label="Admin login">log in</button>
-{/if}
-
 <style>
 	.music-gap { height: 7rem; }
 	@font-face {
@@ -335,28 +330,6 @@
 		opacity: 0.22;
 		pointer-events: auto;
 		cursor: text;
-	}
-
-	/* Subtle admin entry for touch devices (no backtick key). Hidden on desktop. */
-	.mobile-login {
-		display: none;
-		position: fixed;
-		bottom: 0.4rem;
-		left: 0.5rem;
-		z-index: 10;
-		background: none;
-		border: none;
-		padding: 0.7rem 0.6rem;
-		font-family: var(--font-ui);
-		font-size: 0.55rem;
-		letter-spacing: 0.1em;
-		color: var(--clr-text);
-		opacity: 0.3;
-		cursor: pointer;
-	}
-	.mobile-login:active { opacity: 0.8; }
-	@media (hover: none), (max-width: 768px) {
-		.mobile-login { display: block; }
 	}
 
 	@media (max-width: 480px) {
