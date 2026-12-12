@@ -19,6 +19,8 @@ Same day, unrelated arc: [`2026-12-12-a-hidden-tag-could-only-be-seen-alone.md`]
 | 10 | Tag the 25 flagged notes and list them first | **done, deployed** — `85540df` |
 | 11 | Say what include / keep out do; trash button on held notes | **done, deployed** — `3a44b9a` |
 | 12 | Rotate whatever in the flagged notes is still live, then edit it out | **operator's** — not started |
+| 13 | Hide the held-back line on desktop | **done, deployed** — `4611796` |
+| 14 | Compare each older journal with VG once, not on every load | **done, deployed** — `4fff0a8` |
 
 ## 1. The filenames carried enough to match without the key
 
@@ -78,6 +80,18 @@ The first version of the held rows dropped the trash button, so a flagged note c
 `3a44b9a` put it back. **×** on a VG row sets VG's trash flag; there is no bulk action. The include / keep out
 explanation is a hover title, and a phone has no hover, so one line above the list says it too.
 
+## 9. A saved result did not save the work
+
+The operator asked why the comparison ran on every refresh. The fingerprints were cached, but keyed by each file's IV,
+so every load fetched every older journal again just to learn it had not changed, with the progress line showing
+throughout. The cache is now keyed by slug and only new slugs are read; old `slug iv` entries are carried over. The
+tradeoff: an old copy edited later is not compared again and simply stays listed.
+
+## 10. The held-back line was too much on desktop
+
+Where there is a pointer (`@media (hover: hover)`) the line is hidden, because the buttons' hover text says the same.
+Section 8 still holds for a phone. Desktop no longer shows the count of held notes.
+
 ## Open
 
 - **Verified:** 526 tests pass, 1 skipped; library-api journal and auth tests pass. Create, edit and trash ran against
@@ -87,7 +101,8 @@ explanation is a hover title, and a phone has no hover, so one line above the li
   for real. `85540df` and `3a44b9a` build, type-check clean apart from the old 3 errors, and deployed.
 - **Never verified:** the tagged rows, hover text or held-row buttons in any browser; include / keep out against real
   GitHub; a save or trash through the live API from the site; that VG's site hides a note trashed from here (inferred
-  from `is_deleted`); the 2095 view; a passphrase-mode first load's duration on a phone; `to VG` with a real entry.
+  from `is_deleted`); the 2095 view; a passphrase-mode first load's duration on a phone; `to VG` with a real entry. `4611796` and `4fff0a8` were never looked at in a browser; that a second refresh is now
+  quiet is shown by a unit test only.
 - A tag stays until the next daily run after the value is edited out.
 - "Keep here" gives a moved journal a noun-word filename, which is what the list shows. Its title shows on opening.
 - Old copies hidden on one device can reappear on another after the VG note is edited.
@@ -101,5 +116,5 @@ No row is in progress and nothing is running in the background. **Next is the op
 - Choices take effect on the next daily run of `journal-snapshot.timer` (about 00:00 UTC), or at once with
   `systemctl --user start journal-snapshot.service`; `journalctl --user -u journal-snapshot -n 10` should say
   `pushed` (or `nothing changed`).
-- `main` was at `3a44b9a` plus this doc, and the job commits to it on its own: pull before pushing, with
+- `main` was at `4fff0a8` plus this doc, and the job commits to it on its own: pull before pushing, with
   `git -c credential.helper='!gh auth git-credential' <pull --rebase|push> https://github.com/cwcorella-git/cwcorella-git.github.io.git main`.
