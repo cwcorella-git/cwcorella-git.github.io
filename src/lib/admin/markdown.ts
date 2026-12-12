@@ -1,5 +1,6 @@
 import { marked, Renderer } from 'marked';
 import DOMPurify from 'isomorphic-dompurify';
+import { applyCustomTags } from '$lib/markdown/shared/custom-tags.mjs';
 
 export interface TocEntry {
 	level: 1 | 2 | 3;
@@ -51,12 +52,12 @@ export function renderMarkdown(markdown: string): string {
 			: `<h${depth}>${text}</h${depth}>\n`;
 	};
 	let html = marked(markdown, { renderer }) as string;
-	// Convert <ann note="...">text</ann> to interactive hover-annotation spans.
-	// The note attribute may contain HTML entities but not unescaped quotes.
-	html = html.replace(/<ann\s+note="([^"]*)">([\s\S]*?)<\/ann>/g, (_, note, text) => {
-		const escaped = note.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-		return `<span class="ann" data-note="${escaped}">${text}</span>`;
-	});
+	// <ann>, <sc> and <pb> now come from the shared vocabulary in
+	// $lib/markdown/shared/custom-tags.mjs, vendored from library-api, which owns
+	// it because convert-book.py is what emits the syntax (phase 5b). This used
+	// to be an inline <ann>-only regex here; the behaviour is unchanged and the
+	// ordering test below still governs it. Two tags are new to this site.
+	html = applyCustomTags(html);
 	// Sanitise LAST. Corpus bodies are not trustworthy input and every caller
 	// renders this through `{@html}` -- three documents in the library carry a
 	// live <script> in their article text. Moving this above the <ann> replace
