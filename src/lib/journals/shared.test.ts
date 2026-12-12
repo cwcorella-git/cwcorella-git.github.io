@@ -25,18 +25,19 @@ describe('findSuperseded', () => {
 		const texts: Record<string, string> = { a: '**Same** words', b: 'other words' };
 		const out = await findSuperseded(['a', 'b', 'gone'], vg, async (s) => {
 			if (!texts[s]) throw new Error('404');
-			return { iv: '1', text: async () => texts[s] };
+			return texts[s];
 		}, store());
 		expect([...out]).toEqual(['a']);
 	});
 
-	it('compares again when the file changes', async () => {
+	it('reads each journal once', async () => {
 		const vg = new Set([await fingerprint('old')]);
 		const s = store();
-		const run = (iv: string, text: string) =>
-			findSuperseded(['a'], vg, async () => ({ iv, text: async () => text }), s);
-		expect((await run('1', 'old')).size).toBe(1);
-		expect((await run('2', 'edited')).size).toBe(0);
+		let reads = 0;
+		const run = () => findSuperseded(['a'], vg, async () => { reads++; return 'old'; }, s);
+		expect((await run()).size).toBe(1);
+		expect((await run()).size).toBe(1);
+		expect(reads).toBe(1);
 	});
 });
 

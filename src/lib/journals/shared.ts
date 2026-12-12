@@ -81,31 +81,35 @@ export function rememberSuperseded(found: Set<string>, store: Pick<Storage, 'get
 }
 
 /**
- * Which old journals say exactly what a VG journal says. Decrypting is slow with
- * a passphrase key, so each result is remembered against the file's IV: an edit
- * writes a new IV and is compared again. An entry that cannot be read is never
- * reported, so it stays visible.
+ * Which old journals say exactly what a VG journal says. Each one is fetched and
+ * decrypted once and its fingerprint remembered, so a reload only reads new
+ * slugs. An old copy edited later is not compared again: it just stays listed.
+ * An entry that cannot be read is never reported, so it stays visible too.
  */
 export async function findSuperseded(
 	slugs: string[],
 	vg: Set<string>,
-	read: (slug: string) => Promise<{ iv: string; text: () => Promise<string> }>,
+	read: (slug: string) => Promise<string>,
 	store: Pick<Storage, 'getItem' | 'setItem'>,
-	progress: (done: number) => void = () => {}
+	progress: (done: number, total: number) => void = () => {}
 ): Promise<Set<string>> {
 	let cache: Record<string, string> = {};
 	try { cache = JSON.parse(store.getItem(CACHE) ?? '{}'); } catch { /* rebuild */ }
-	const out = new Set<string>();
-	let done = 0;
-	for (const slug of slugs) {
-		try {
-			const file = await read(slug);
-			const key = `${slug} ${file.iv}`;
-			cache[key] ??= await fingerprint(await file.text());
-			if (cache[key] && vg.has(cache[key])) out.add(slug);
-		} catch { /* unreadable: leave it in the list */ }
-		progress(++done);
-		if (done % 20 === 0 || done === slugs.length) store.setItem(CACHE, JSON.stringify(cache));
+	// entries written before 2026-12-12 were keyed "slug iv"
+	for (const key of Object.keys(cache)) {
+		if (!key.includes(' ')) continue;
+		cache[key.split(' ')[0]] = cache[key];
+		delete cache[key];
 	}
-	return out;
+	const fresh = slugs.filter((slug) => cache[slug] === undefined);
+	let done = 0;
+	for (const slug of fresh) {
+		try {
+			cache[slug] = await fingerprint(await read(slug));
+		} catch { /* unreadable: leave it in the list */ }
+		progress(++done, fresh.length);
+		if (done % 20 === 0) store.setItem(CACHE, JSON.stringify(cache));
+	}
+	store.setItem(CACHE, JSON.stringify(cache));
+	return new Set(slugs.filter((slug) => cache[slug] && vg.has(cache[slug])));
 }

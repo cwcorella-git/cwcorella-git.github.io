@@ -123,10 +123,9 @@
 			const found = await findSuperseded(slugs, vg, async (slug) => {
 				const res = await fetch(`/docs/private/journals/${slug}.enc`);
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const enc = await res.json();
-				return { iv: enc.iv, text: async () => journalCache.get(slug) ?? adminState.decryptContent(enc) };
-			}, localStorage, (done) => {
-				sharedNote = done < slugs.length ? `comparing your older journals… ${done} of ${slugs.length}` : '';
+				return journalCache.get(slug) ?? adminState.decryptContent(await res.json());
+			}, localStorage, (done, total) => {
+				sharedNote = done < total ? `comparing your older journals… ${done} of ${total}` : '';
 			});
 			superseded = rememberSuperseded(found, localStorage);
 		} catch (e: unknown) {
