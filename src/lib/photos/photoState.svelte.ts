@@ -6,6 +6,7 @@ import { makeSealer, type Sealer } from './seal.mjs';
 import type { PhotoEntry } from './photosLogic';
 import { makeContainerApi, describeContainerError } from './containerApi';
 import { PHOTOS, MEMES, MUSIC, type Collection } from './collections';
+import { isStale } from './resync';
 import { makeUploadQueue } from './uploadQueue.svelte';
 import { containerToEntry, retagBody, type RawPhoto, type EditableUser } from './containerLogic';
 
@@ -59,6 +60,12 @@ export function makePhotoState(coll: Collection) {
 	const _entries = $derived.by(() => {
 		const have = new Set(_container.map((e) => e.id));
 		return [..._container, ..._capsule.filter((e) => !have.has(e.id))];
+	});
+
+	// promoted photos edited since: the sealed index still says what it said before
+	const _stale = $derived.by(() => {
+		const sealed = new Map(_capsule.map((e) => [e.id, e]));
+		return _container.filter((e) => { const s = sealed.get(e.id); return !!s && isStale(s, e); });
 	});
 
 	const thumbs = new Map<string, Promise<string>>();
@@ -122,6 +129,11 @@ export function makePhotoState(coll: Collection) {
 
 		async load() {
 			await Promise.all([loadContainer(), loadCapsule()]);
+		},
+		get staleSealed() { return _stale; },
+		applyResynced(entries: PhotoEntry[]) {
+			const next = new Map(entries.map((e) => [e.id, { ...e, source: 'capsule' as const }]));
+			_capsule = _capsule.map((e) => next.get(e.id) ?? e);
 		},
 		raw(id: string): RawPhoto | undefined { return _raw[id]; },
 

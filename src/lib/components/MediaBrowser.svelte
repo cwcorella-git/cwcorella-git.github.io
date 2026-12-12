@@ -8,6 +8,8 @@
 	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
 	import PhotoUploader from '$lib/components/PhotoUploader.svelte';
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
+	import { resyncCapsule } from '$lib/photos/resync';
+	import { browserDeps } from '$lib/photos/promoteDeps';
 	import { toast } from '$lib/admin/toast.svelte';
 	import { player } from '$lib/music/player.svelte';
 	import { stamp } from '$lib/music/queueLogic';
@@ -165,6 +167,19 @@
 	}
 	const bulkHints = $derived(selecting ? suggestEditTags(bulkTags, [...allTags, ...coll.hiddenByDefault.filter((t) => !allTags.some(([x]) => x === t)).map((t): [string, number] => [t, 0])]) : []);
 
+	let resyncing = $state(false);
+	async function updateSealed() {
+		resyncing = true;
+		const stale = photoState.staleSealed;
+		try {
+			const done = await resyncCapsule(stale, await browserDeps(coll, photoState));
+			// anything not rewritten already matches the repo (the deployed site lags a push by minutes)
+			photoState.applyResynced([...stale.map((e) => ({ ...e, ...done.find((d) => d.id === e.id) }))]);
+			toast.success(done.length ? `sealed index updated: ${done.length}` : 'the sealed index was already up to date');
+		} catch (err) { toast.error(err instanceof Error ? err.message : 'could not update the sealed index'); }
+		finally { resyncing = false; }
+	}
+
 	const title = (e: { title: string; caption: string; orig: { name: string } }) => e.title || e.caption || e.orig.name;
 	const loaded = $derived(!photoState.loading);
 	const empty = $derived(loaded && all.length === 0);
@@ -209,6 +224,13 @@
 					{/if}
 				</div>
 
+				{#if photoState.staleSealed.length}
+					<p class="dim">
+						{photoState.staleSealed.length} sealed {photoState.staleSealed.length === 1 ? coll.one + ' has' : coll.many + ' have'} edits the sealed index doesn't.
+						<button class="btn" onclick={updateSealed} disabled={resyncing}>{resyncing ? 'updating…' : 'update sealed index'}</button>
+					</p>
+				{/if}
+
 				{#if selecting}
 					<div class="bulk" data-glass aria-label="tag selected">
 						<div class="row">
@@ -227,7 +249,7 @@
 								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => (bulkTags = completeEditTag(bulkTags, t))}>{t}</button>{/each}
 							</div>
 						{/if}
-						{#if sealedSelected}<p class="dim">{sealedSelected} already sealed: the Arweave index keeps their old tags.</p>{/if}
+						{#if sealedSelected}<p class="dim">{sealedSelected} already sealed: after tagging, use “update sealed index”.</p>{/if}
 					</div>
 				{/if}
 
