@@ -6,6 +6,8 @@
 	import { toast } from '$lib/admin/toast.svelte';
 	import { generateJournalSlug } from '$lib/admin/slug';
 	import type { JournalMeta } from '$lib/types';
+	import { env } from '$env/dynamic/public';
+	import { findSuperseded, sharedGet, type SharedDoc, type SharedList, type SharedMeta } from '$lib/journals/shared';
 
 	// ── sealed manifest (public, no key required) ─────────────────────────
 	type SealedManifestEntry = { slug: string; title: string };
@@ -56,6 +58,62 @@
 		journalIndexState.set(newIndex);
 	}
 
+	// ── shared with Veritable Games (read-only) ───────────────────────────
+	const apiBase = env.PUBLIC_LIBRARY_API_URL || 'https://library-api.cwcorella.com';
+	let shared = $state<SharedList | null>(null);
+	let sharedNote = $state('');
+	let superseded = $state<Set<string>>(new Set());
+	let which = $state<'all' | 'shared' | 'local'>('all');
+	let category = $state('');
+	let sharedStarted = false;
+
+	$effect(() => {
+		if (adminState.active && journalIndexState.loaded && adminState.libraryToken && !sharedStarted) {
+			sharedStarted = true;
+			loadShared();
+		}
+	});
+
+	async function loadShared() {
+		sharedNote = 'loading shared journals…';
+		try {
+			const get = <T,>(path: string) => sharedGet<T>(path, adminState.libraryToken, apiBase);
+			shared = await get<SharedList>('/journals');
+			sharedNote = '';
+			const vg = new Set((await get<{ fingerprints: string[] }>('/journals/fingerprints')).fingerprints);
+			const slugs = journalIndexState.entries.filter((e) => !e.sealed).map((e) => e.slug);
+			superseded = await findSuperseded(slugs, vg, async (slug) => {
+				const res = await fetch(`/docs/private/journals/${slug}.enc`);
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				const enc = await res.json();
+				return { iv: enc.iv, text: async () => journalCache.get(slug) ?? adminState.decryptContent(enc) };
+			}, localStorage, (done) => {
+				sharedNote = done < slugs.length ? `comparing your older journals… ${done} of ${slugs.length}` : '';
+			});
+		} catch (e: unknown) {
+			sharedNote = `shared journals unavailable: ${e instanceof Error ? e.message : 'unknown error'}`;
+		}
+	}
+
+	const categoryName = $derived(new Map((shared?.categories ?? []).map((c) => [c.id, c.name])));
+
+	let sharedEntry = $state<SharedMeta | null>(null);
+
+	async function openShared(entry: SharedMeta) {
+		sharedEntry = entry;
+		readerHtml = '';
+		readerLoading = true;
+		try {
+			const doc = await sharedGet<SharedDoc>(`/journals/${entry.id}`, adminState.libraryToken, apiBase);
+			if (sharedEntry?.id === entry.id) readerHtml = renderMarkdown(doc.content ?? '');
+		} catch (e: unknown) {
+			toast.error(e instanceof Error ? e.message : 'Failed to load.');
+			sharedEntry = null;
+		} finally {
+			readerLoading = false;
+		}
+	}
+
 	// ── reader ────────────────────────────────────────────────────────────
 	let readerEntry = $state<JournalMeta | null>(null);
 	let readerHtml = $state('');
@@ -100,7 +158,7 @@
 		}
 	}
 
-	function closeReader() { readerEntry = null; readerHtml = ''; }
+	function closeReader() { readerEntry = null; sharedEntry = null; readerHtml = ''; }
 
 	// ── editor (create / edit) ────────────────────────────────────────────
 	let editorMode = $state<'none' | 'create' | 'edit'>('none');
@@ -271,7 +329,7 @@
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			if (sealConfirmOpen) { sealConfirmOpen = false; return; }
-			if (readerEntry) closeReader();
+			if (readerEntry || sharedEntry) closeReader();
 			else if (editorMode !== 'none') closeEditor();
 			else { confirmingSlug = null; }
 		}
@@ -296,9 +354,23 @@
 		const dated = list.filter((e) => e.date).sort(sort === 'newest' ? (a, b) => by(b, a) : by);
 		return [...dated, ...list.filter((e) => !e.date)];
 	}
-	let filteredEntries = $derived(
-		sorted(searchQuery.trim() ? journalIndexState.entries.filter(matchesSearch) : journalIndexState.entries)
-	);
+	// One list: this site's journals (minus those VG already has word for word) and VG's.
+	type Row = { key: string; name: string; date: string | null } & ({ local: JournalMeta } | { vg: SharedMeta });
+	const rows = $derived.by(() => {
+		const q = searchQuery.trim().toLowerCase();
+		const local: Row[] = which === 'shared' || category ? [] : journalIndexState.entries
+			.filter((e) => !superseded.has(e.slug) && (!q || matchesSearch(e)))
+			.map((e) => ({ key: e.slug, name: e.slug, date: e.date, local: e }));
+		const vg: Row[] = which === 'local' || !adminState.active ? [] : (shared?.items ?? [])
+			.filter((e) => (!category || e.category_id === category) && (!q || e.title.toLowerCase().includes(q)))
+			.map((e) => ({ key: `vg-${e.id}`, name: e.title, date: e.created_at.slice(0, 10), vg: e }));
+		const all = [...local, ...vg];
+		if (sort === 'name') return all.sort((a, b) => a.name.localeCompare(b.name));
+		const dir = sort === 'newest' ? -1 : 1;
+		const dated = all.filter((r) => r.date).sort((a, b) => dir * a.date!.localeCompare(b.date!));
+		return [...dated, ...all.filter((r) => !r.date)];
+	});
+	const rowTotal = $derived(journalIndexState.entries.length - superseded.size + (shared?.items.length ?? 0));
 	let filteredArchive = $derived(
 		sorted(searchQuery.trim() ? activeIndex.filter(matchesSearch) : activeIndex)
 	);
@@ -328,6 +400,29 @@
 				<p class="sealed-message">This entry is sealed until February 13, 2095.</p>
 			{:else}
 				<h1 class="reader-doc-title">{readerEntry.title}</h1>
+				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+				{@html readerHtml}
+			{/if}
+		</div>
+	</div>
+{/if}
+
+{#if sharedEntry && adminState.active}
+	<div class="overlay-backdrop" role="presentation" onclick={closeReader}></div>
+	<div class="reader" role="dialog" aria-modal="true">
+		<div class="overlay-header">
+			<div class="reader-meta">
+				<span class="reader-title">{sharedEntry.title}</span>
+				<span class="dim">{sharedEntry.created_at.slice(0, 10)}</span>
+				<span class="dim">shared with VG · read-only</span>
+			</div>
+			<button class="close-btn" onclick={closeReader} aria-label="Close">×</button>
+		</div>
+		<div class="reader-body">
+			{#if readerLoading}
+				<p class="status">loading…</p>
+			{:else}
+				<h1 class="reader-doc-title">{sharedEntry.title}</h1>
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html readerHtml}
 			{/if}
@@ -430,16 +525,42 @@
 			{/if}
 		</div>
 		{#if adminState.active}
+			{#if shared}
+				<div class="filters">
+					<select class="sort-sel" bind:value={which} aria-label="which journals" onchange={() => { if (which === 'local') category = ''; }}>
+						<option value="all">All</option>
+						<option value="shared">Shared with VG</option>
+						<option value="local">Only cwcorella</option>
+					</select>
+					{#if which !== 'local'}
+						<select class="sort-sel" bind:value={category} aria-label="category">
+							<option value="">Every category</option>
+							{#each shared.categories as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+						</select>
+					{/if}
+				</div>
+			{/if}
+			{#if sharedNote}<p class="status">{sharedNote}</p>{/if}
+			{#if !adminState.libraryToken}<p class="status">add the library token in settings to see the journals shared with VG.</p>{/if}
 			{#if indexError}
 				<p class="status error">{indexError}</p>
 			{:else if !journalIndexState.loaded}
 				<p class="status">decrypting index…</p>
-			{:else if journalIndexState.entries.length === 0}
+			{:else if journalIndexState.entries.length === 0 && !shared}
 				<p class="status">no entries — click + new or run scripts/encrypt-journals.mjs to populate.</p>
 			{:else}
 				<ul class="list">
-					{#each filteredEntries as entry (entry.slug)}
+					{#each rows as row (row.key)}
 						<li>
+							{#if 'vg' in row}
+								<div class="entry-row">
+									<button class="entry-title-btn" onclick={() => openShared(row.vg)}>
+										<span class="entry-title">{row.name}</span>
+										<span class="entry-meta">{row.date} · VG{categoryName.get(row.vg.category_id ?? '') ? ` · ${categoryName.get(row.vg.category_id ?? '')}` : ''}</span>
+									</button>
+								</div>
+							{:else}
+							{@const entry = row.local}
 							{#if confirmingSlug === entry.slug}
 								<div class="entry-row confirm-row">
 									<span class="dim">delete "{entry.title}"?</span>
@@ -469,10 +590,11 @@
 									</div>
 								</div>
 							{/if}
+							{/if}
 						</li>
 					{/each}
 				</ul>
-				<p class="count">{filteredEntries.length}{filteredEntries.length !== journalIndexState.entries.length ? ` of ${journalIndexState.entries.length}` : ''} {filteredEntries.length === 1 ? 'entry' : 'entries'}</p>
+				<p class="count">{rows.length}{rows.length !== rowTotal ? ` of ${rowTotal}` : ''} {rows.length === 1 ? 'entry' : 'entries'}{superseded.size ? ` · ${superseded.size} older ${superseded.size === 1 ? 'copy' : 'copies'} hidden (same text on VG)` : ''}</p>
 			{/if}
 		{:else if archiveState.mode}
 			{#if filteredArchive.length === 0}
@@ -562,6 +684,7 @@
 		background: rgba(var(--ui-rgb), 0.06); border: 1px solid var(--glass-border);
 		border-radius: 3px; padding: 0.35rem 0.75rem;
 	}
+	.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: -1.5rem 0 1.5rem; }
 	.sort-sel {
 		background: none; border: 1px solid rgba(var(--ui-rgb), 0.28); color: var(--clr-text);
 		font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase;

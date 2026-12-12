@@ -45,6 +45,14 @@ deliberately NOT in this site's `package.json`: they add ~24 audit warnings, 3 c
 and refuses anything that is not sealed (CWP1). Then the page commits the sealed thumbnail and index shard here.
 Spec: `docs/superpowers/specs/2026-11-28-photo-capsule.md`.
 
+### The third acknowledged exception: VG's journals on `/journals` (decided 2026-12-12)
+
+The admin journals page also lists Veritable Games' journals (`wiki.notes`), **read-only so far**, through
+`library-api` (`/journals*`, operator token only, a Postgres role that can only SELECT). If the service is down
+the page shows this repo's own journals and says why. Old entries whose words match a VG note exactly are hidden,
+never deleted. Spec, including the unbuilt snapshot and editing steps:
+`docs/superpowers/specs/2026-12-12-shared-journals.md`.
+
 ## Stack
 
 | Layer | Choice |

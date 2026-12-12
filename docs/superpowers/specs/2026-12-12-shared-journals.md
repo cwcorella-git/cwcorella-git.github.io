@@ -1,4 +1,4 @@
-# Journals shared with Veritable Games (design; nothing built)
+# Journals shared with Veritable Games (steps 1-2 built 2026-12-12; 3-5 not)
 
 2026-12-12. cwcorella's 222 journals last changed 2026-03; VG's `wiki.notes` (`kind='journal'`) holds 1,373 live.
 
@@ -66,4 +66,4 @@ A filename-only estimate the same day found 156 strong and 36 likely matches, 30
 4. Writes: save, create, trash, move.
 5. CLAUDE.md: record the third "no server" exception.
 
-`scripts/compare-journals.mjs` is superseded by step 2 and can go when step 2 ships.
+`scripts/compare-journals.mjs` was removed when step 2 shipped.
