@@ -796,7 +796,7 @@
 				</div>
 			{/if}
 			{#if sharedNote}<p class="status">{sharedNote}</p>{/if}
-			{#if pending.length}<p class="status">{pending.length} held back from the snapshot, listed first: each looks like it contains a password or key. include adds it to the encrypted backup in this repo; keep out leaves it on VG only.</p>{/if}
+			{#if pending.length}<p class="status held-note">{pending.length} held back from the snapshot, listed first: each looks like it contains a password or key. include adds it to the encrypted backup in this repo; keep out leaves it on VG only.</p>{/if}
 			{#if !adminState.libraryToken}<p class="status">add the library token in settings to see the journals shared with VG.</p>{/if}
 			{#if indexError}
 				<p class="status error">{indexError}</p>
@@ -1020,6 +1020,8 @@
 
 	.status { font-family: var(--font-ui); font-size: 0.65rem; letter-spacing: 0.08em; color: var(--clr-text); }
 	.status.error { color: var(--clr-danger); }
+	/* with a pointer the buttons' hover text says this */
+	@media (hover: hover) { .held-note { display: none; } }
 	.dim { font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.06em; color: var(--clr-text); }
 
 	/* ── list ─────────────────────────────────────────────── */
