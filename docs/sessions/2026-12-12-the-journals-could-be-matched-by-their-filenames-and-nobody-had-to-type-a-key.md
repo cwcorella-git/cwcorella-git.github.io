@@ -12,10 +12,13 @@ Same day, unrelated arc: [`2026-12-12-a-hidden-tag-could-only-be-seen-alone.md`]
 | 3 | Design | **done** — `56a92e7` |
 | 4 | VG journals listed and read on `/journals`; old identical copies hidden | **done, deployed** — `f142b8c`, library-api `720134b` |
 | 5 | Create, edit, trash, move both ways | **done, deployed** — `36d69a0`, library-api `cc80172`, `e64631a` (CORS) |
-| 6 | Encrypted snapshot, daily job, offline and 2095 reading | **done, deployed, no snapshot written yet** — `36d69a0` |
+| 6 | Encrypted snapshot, daily job, offline and 2095 reading | **done, first snapshot written** — `36d69a0`, keys `df6d92a`, snapshot `d0adc3a` |
 | 7 | Daily ops check on the snapshot timer | **done** — operations `7d370ef`, `ops/check-journal-snapshot.sh` |
 | 8 | Reconcile `/data/library-api` with GitHub | **proposed** — see section 5 |
 | 9 | `/home/user/CLAUDE.md` still says VG journals are `wiki.journals` | **proposed** — the table is `wiki.notes` |
+| 10 | Tag the 25 flagged notes and list them first | **done, deployed** — `85540df` |
+| 11 | Say what include / keep out do; trash button on held notes | **done, deployed** — `3a44b9a` |
+| 12 | Rotate whatever in the flagged notes is still live, then edit it out | **operator's** — not started |
 
 ## 1. The filenames carried enough to match without the key
 
@@ -60,27 +63,43 @@ untracked there and can be discarded before a pull. The Postgres role `cwc_journ
   line is redundant and its commit message overstates it.
 - The first filename match reported 219 of 222 unmatched. The SQL had failed and VG's side was empty.
 
+## 7. The first real snapshot ran
+
+The operator opened `/journals` (keys made), and the job was started by hand: 1,373 journals, 1,348 written, 25 held,
+pushed, deployed. The 25 by what matched (a note can match several): password or key setting 19, API key 10, and one
+each of private key, AWS key, password in a web address, Discord token, US social security number. These are pattern
+hits; none was opened to see whether it is real or still live.
+
+## 8. A held list folded away was not what was wanted
+
+The held notes sat in a collapsed panel. They are now ordinary rows at the top of the list, tagged `secret? <kinds>`,
+whatever the sort. A note the operator includes keeps its tag: the job now writes `reasons` onto that snapshot item.
+The first version of the held rows dropped the trash button, so a flagged note could not be deleted from the list;
+`3a44b9a` put it back. **×** on a VG row sets VG's trash flag; there is no bulk action. The include / keep out
+explanation is a hover title, and a phone has no hover, so one line above the list says it too.
+
 ## Open
 
 - **Verified:** 526 tests pass, 1 skipped; library-api journal and auth tests pass. Create, edit and trash ran against
   the real database and were rolled back; a stale save and a DELETE are refused. A phone-sized Chrome run with mocked
   GitHub and library-api covered key creation, the job, a held note, edit, conflict, create, both moves, trash and
-  offline reading. Both site deploys succeeded; the timer's service ran once and reported "waiting".
-- **Never verified:** anything with the operator's own key, token or journals in a browser; the first key creation
-  against real GitHub; a real snapshot commit and push by the job; a save through the live API from the site; the
-  2095 view of the snapshot; a passphrase-mode first load's duration on a phone; `to VG` with a real entry.
+  offline reading (before `85540df` changed how held notes show). Key creation and the job's commit and push worked
+  for real. `85540df` and `3a44b9a` build, type-check clean apart from the old 3 errors, and deployed.
+- **Never verified:** the tagged rows, hover text or held-row buttons in any browser; include / keep out against real
+  GitHub; a save or trash through the live API from the site; that VG's site hides a note trashed from here (inferred
+  from `is_deleted`); the 2095 view; a passphrase-mode first load's duration on a phone; `to VG` with a real entry.
+- A tag stays until the next daily run after the value is edited out.
 - "Keep here" gives a moved journal a noun-word filename, which is what the list shows. Its title shows on opening.
 - Old copies hidden on one device can reappear on another after the VG note is edited.
 - `npm run check` still reports the 3 errors in `custom-tags.mjs`.
 
 ## Resume here
 
-No row is in progress and nothing is running in the background. **Next step is the operator's:** open
-`cwcorella.com/journals` in admin mode once, which creates `static/docs/private/vg/{public.json,private.enc}`.
+No row is in progress and nothing is running in the background. **Next is the operator's** (row 12): reload
+`cwcorella.com/journals`, open the tagged notes at the top, rotate what is live, then edit, include, keep out or trash.
 
-- The job next fires 2026-12-13 about 00:00 UTC. After it: `journalctl --user -u journal-snapshot -n 10` should say
-  `pushed`, and the page should then list about 25 held notes. To run it at once:
-  `systemctl --user start journal-snapshot.service`.
-- If the operator had not opened the page by then it logs "waiting" and tries the next day.
-- `main` was at `36d69a0` plus this doc. Push with
-  `git -c credential.helper='!gh auth git-credential' push https://github.com/cwcorella-git/cwcorella-git.github.io.git main`.
+- Choices take effect on the next daily run of `journal-snapshot.timer` (about 00:00 UTC), or at once with
+  `systemctl --user start journal-snapshot.service`; `journalctl --user -u journal-snapshot -n 10` should say
+  `pushed` (or `nothing changed`).
+- `main` was at `3a44b9a` plus this doc, and the job commits to it on its own: pull before pushing, with
+  `git -c credential.helper='!gh auth git-credential' <pull --rebase|push> https://github.com/cwcorella-git/cwcorella-git.github.io.git main`.
