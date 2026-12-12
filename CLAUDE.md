@@ -47,11 +47,15 @@ Spec: `docs/superpowers/specs/2026-11-28-photo-capsule.md`.
 
 ### The third acknowledged exception: VG's journals on `/journals` (decided 2026-12-12)
 
-The admin journals page also lists Veritable Games' journals (`wiki.notes`), **read-only so far**, through
-`library-api` (`/journals*`, operator token only, a Postgres role that can only SELECT). If the service is down
-the page shows this repo's own journals and says why. Old entries whose words match a VG note exactly are hidden,
-never deleted. Spec, including the unbuilt snapshot and editing steps:
-`docs/superpowers/specs/2026-12-12-shared-journals.md`.
+The admin journals page also lists Veritable Games' journals (`wiki.notes`) and can create, edit and trash them,
+through `library-api` (`/journals*`, operator token only; its Postgres role has no DELETE). VG is master.
+Journals that are only cwcorella's stay in this repo and never go into VG's database.
+
+**Snapshot**: `journal-snapshot.timer` (workstation user unit, daily) runs `scripts/snapshot-journals.mjs` in its own
+clone and pushes `static/docs/private/vg/` (format: `src/lib/journals/capsule.ts`). It holds only the public key;
+the private key is `private.enc`, under the content key. Notes that look like they hold a secret are held until the
+operator taps include or keep out on the page. So `main` moves on its own: pull before pushing.
+Spec: `docs/superpowers/specs/2026-12-12-shared-journals.md`.
 
 ## Stack
 

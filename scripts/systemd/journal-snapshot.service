@@ -1,0 +1,11 @@
+# Install: copy both journal-snapshot units to ~/.config/systemd/user/, clone the
+# repo to ~/.local/share/journal-snapshot/repo, then
+# systemctl --user enable --now journal-snapshot.timer
+[Unit]
+Description=cwcorella: encrypted snapshot of VG journals
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/journal-snapshot/repo
+ExecStart=/home/user/.local/share/fnm/aliases/default/bin/node scripts/snapshot-journals.mjs
+TimeoutStartSec=900

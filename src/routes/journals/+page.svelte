@@ -7,7 +7,10 @@
 	import { generateJournalSlug } from '$lib/admin/slug';
 	import type { JournalMeta } from '$lib/types';
 	import { env } from '$env/dynamic/public';
-	import { findSuperseded, sharedGet, type SharedDoc, type SharedList, type SharedMeta } from '$lib/journals/shared';
+	import { findSuperseded, rememberSuperseded, sharedGet, sharedSend, type SharedDoc, type SharedList, type SharedMeta } from '$lib/journals/shared';
+	import { ensureKeys, openSnapshot, recordDecision, type Snapshot } from '$lib/journals/snapshot';
+	import type { HeldEntry } from '$lib/journals/capsule';
+	import { decryptDoc, decryptDocWithKey, importRawKey, type EncryptedDoc } from '$lib/admin/crypto';
 
 	// ── sealed manifest (public, no key required) ─────────────────────────
 	type SealedManifestEntry = { slug: string; title: string };
@@ -74,15 +77,43 @@
 		}
 	});
 
+	// The encrypted copy in this repo: the fallback when the workstation is down.
+	let snapshot: Snapshot | null = null;
+	let offline = $state(false);
+	let held = $state<HeldEntry[]>([]);
+	const canWrite = $derived(shared !== null && !offline && adminState.active);
+	const pending = $derived(held.filter((h) => !h.decision));
+	const writable = $derived((shared?.categories ?? []).filter((c) => c.writable));
+
+	const api = {
+		get: <T,>(path: string) => sharedGet<T>(path, adminState.libraryToken, apiBase),
+		send: <T,>(method: 'POST' | 'PUT', path: string, body: unknown) =>
+			sharedSend<T>(method, path, body, adminState.libraryToken, apiBase)
+	};
+
+	function fromSnapshot(snap: Snapshot) {
+		shared = {
+			categories: snap.index.categories,
+			items: [...snap.index.items].sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+		};
+	}
+
 	async function loadShared() {
 		sharedNote = 'loading shared journals…';
+		superseded = rememberSuperseded(new Set(), localStorage);
 		try {
-			const get = <T,>(path: string) => sharedGet<T>(path, adminState.libraryToken, apiBase);
-			shared = await get<SharedList>('/journals');
+			shared = await api.get<SharedList>('/journals');
 			sharedNote = '';
-			const vg = new Set((await get<{ fingerprints: string[] }>('/journals/fingerprints')).fingerprints);
-			const slugs = journalIndexState.entries.filter((e) => !e.sealed).map((e) => e.slug);
-			superseded = await findSuperseded(slugs, vg, async (slug) => {
+		} catch (e: unknown) {
+			await loadOffline(e instanceof Error ? e.message : 'unknown error');
+			return;
+		}
+		offline = false;
+		prepareSnapshot();
+		try {
+			const vg = new Set((await api.get<{ fingerprints: string[] }>('/journals/fingerprints')).fingerprints);
+			const slugs = journalIndexState.entries.filter((e) => !e.sealed && !superseded.has(e.slug)).map((e) => e.slug);
+			const found = await findSuperseded(slugs, vg, async (slug) => {
 				const res = await fetch(`/docs/private/journals/${slug}.enc`);
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				const enc = await res.json();
@@ -90,27 +121,214 @@
 			}, localStorage, (done) => {
 				sharedNote = done < slugs.length ? `comparing your older journals… ${done} of ${slugs.length}` : '';
 			});
+			superseded = rememberSuperseded(found, localStorage);
 		} catch (e: unknown) {
-			sharedNote = `shared journals unavailable: ${e instanceof Error ? e.message : 'unknown error'}`;
+			sharedNote = `older copies not checked: ${e instanceof Error ? e.message : 'unknown error'}`;
 		}
 	}
+
+	async function loadOffline(reason: string) {
+		offline = true;
+		try {
+			snapshot = await openSnapshot((d) => adminState.decryptContent(d));
+		} catch {
+			snapshot = null;
+		}
+		if (snapshot) {
+			fromSnapshot(snapshot);
+			held = snapshot.index.held;
+			sharedNote = `${reason}. Showing the copy from ${snapshot.index.generated.slice(0, 10)}, read-only.`;
+		} else {
+			sharedNote = `shared journals unavailable: ${reason}`;
+		}
+	}
+
+	/** Make the snapshot's keys if needed, and list anything it is holding back. */
+	async function prepareSnapshot() {
+		if (!adminState.pat) return;
+		try {
+			const made = await ensureKeys(
+				adminState.pat,
+				(t) => adminState.encryptContent(t),
+				(d) => adminState.decryptContent(d)
+			);
+			if (made) { toast.success('Snapshot keys made. The first copy is written within a day.'); return; }
+			snapshot = await openSnapshot((d) => adminState.decryptContent(d));
+			held = snapshot?.index.held ?? [];
+		} catch {
+			toast.error('Could not check the snapshot.');
+		}
+	}
+
+	async function decide(entry: HeldEntry, decision: 'include' | 'exclude') {
+		try {
+			await recordDecision(adminState.pat, entry.ref, decision);
+			held = held.map((h) => (h.ref === entry.ref ? { ...h, decision } : h));
+		} catch {
+			toast.error('Could not save that choice.');
+		}
+	}
+
+	// ── archive (2095): the snapshot opens with the recovered content key ──
+	$effect(() => {
+		if (!archiveState.mode || adminState.active || sharedStarted) return;
+		sharedStarted = true;
+		const decrypt = async (d: EncryptedDoc) => {
+			if (d.salt) return decryptDoc(d, archiveState.contentKey);
+			const key = await importRawKey(archiveState.contentKey);
+			if (!key) throw new Error('bad key');
+			return decryptDocWithKey(d, key);
+		};
+		openSnapshot(decrypt).then((snap) => {
+			if (!snap) return;
+			snapshot = snap;
+			offline = true;
+			fromSnapshot(snap);
+		}).catch(() => { sharedNote = 'the shared journals would not open.'; });
+	});
 
 	const categoryName = $derived(new Map((shared?.categories ?? []).map((c) => [c.id, c.name])));
 
 	let sharedEntry = $state<SharedMeta | null>(null);
+
+	async function sharedDoc(entry: SharedMeta): Promise<SharedDoc> {
+		if (!offline) return api.get<SharedDoc>(`/journals/${entry.id}`);
+		const file = snapshot?.index.items.find((i) => i.id === entry.id)?.file;
+		if (!file) throw new Error('not in the snapshot');
+		return { ...entry, content: (await snapshot!.read(file)).content };
+	}
 
 	async function openShared(entry: SharedMeta) {
 		sharedEntry = entry;
 		readerHtml = '';
 		readerLoading = true;
 		try {
-			const doc = await sharedGet<SharedDoc>(`/journals/${entry.id}`, adminState.libraryToken, apiBase);
+			const doc = await sharedDoc(entry);
 			if (sharedEntry?.id === entry.id) readerHtml = renderMarkdown(doc.content ?? '');
 		} catch (e: unknown) {
 			toast.error(e instanceof Error ? e.message : 'Failed to load.');
 			sharedEntry = null;
 		} finally {
 			readerLoading = false;
+		}
+	}
+
+	async function openHeld(h: HeldEntry) {
+		const entry = shared?.items.find((i) => i.id === h.id);
+		if (entry) await openShared(entry);
+		else toast.error('Not in the list any more.');
+	}
+
+	const meta = (d: SharedDoc): SharedMeta => ({
+		id: d.id, title: d.title, category_id: d.category_id,
+		created_at: d.created_at, updated_at: d.updated_at, content_hash: d.content_hash
+	});
+	function putShared(d: SharedDoc) {
+		if (shared) shared = { ...shared, items: [meta(d), ...shared.items.filter((i) => i.id !== d.id)] };
+	}
+	function dropShared(id: number) {
+		if (shared) shared = { ...shared, items: shared.items.filter((i) => i.id !== id) };
+	}
+
+	let editorWhere = $state<'vg' | 'local'>('local');
+	let editorVg = $state<SharedDoc | null>(null);
+	let editorCategory = $state('uncategorized');
+
+	async function startEditShared(entry: SharedMeta) {
+		editorMode = 'edit';
+		editorEntry = null;
+		editorWhere = 'vg';
+		editorVg = null;
+		editorTitle = entry.title;
+		editorContent = '';
+		editorCategory = entry.category_id ?? 'uncategorized';
+		editorLoading = true;
+		try {
+			editorVg = await sharedDoc(entry);
+			editorContent = editorVg.content ?? '';
+		} catch (e: unknown) {
+			toast.error(e instanceof Error ? e.message : 'Failed to load content.');
+			editorMode = 'none';
+		} finally {
+			editorLoading = false;
+		}
+	}
+
+	async function saveShared(title: string) {
+		let doc: SharedDoc;
+		if (editorMode === 'create') {
+			doc = await api.send<SharedDoc>('POST', '/journals', { title, content: editorContent, category_id: editorCategory });
+		} else {
+			const was = editorVg!;
+			const patch: Record<string, string> = {};
+			if (title !== was.title) patch.title = title;
+			if (editorContent !== (was.content ?? '')) {
+				patch.content = editorContent;
+				patch.base_hash = was.content_hash!;
+			}
+			if (editorCategory !== (was.category_id ?? 'uncategorized')) patch.category_id = editorCategory;
+			if (!Object.keys(patch).length) return;
+			doc = await api.send<SharedDoc>('PUT', `/journals/${was.id}`, patch);
+		}
+		putShared(doc);
+	}
+
+	// One pending destructive step at a time, confirmed in the row.
+	let confirmingVg = $state<{ id: number; action: 'trash' | 'keep' } | null>(null);
+	let confirmingMove = $state<string | null>(null);
+	let moving = $state(false);
+
+	async function trashShared(entry: SharedMeta) {
+		await api.send('POST', `/journals/${entry.id}/trash`, { base_hash: entry.content_hash });
+		dropShared(entry.id);
+	}
+
+	/** VG → this repo only. Written here first: if trashing then fails, both exist. */
+	async function keepHereOnly(entry: SharedMeta) {
+		const doc = await sharedDoc(entry);
+		const content = doc.content ?? '';
+		const slug = await generateJournalSlug(content, journalIndexState.entries.map(e => e.slug));
+		journalCache.set(slug, content);
+		const enc = await adminState.encryptContent(content);
+		await saveIndex(
+			[{ slug, title: doc.title, date: doc.created_at.slice(0, 10) }, ...journalIndexState.entries],
+			'move journal from VG',
+			[{ path: `static/docs/private/journals/${slug}.enc`, content: JSON.stringify(enc) }]
+		);
+		await trashShared(meta(doc));
+		toast.success('Moved here. VG has it in its trash.');
+	}
+
+	async function confirmVg(entry: SharedMeta) {
+		moving = true;
+		try {
+			if (confirmingVg?.action === 'keep') await keepHereOnly(entry);
+			else await trashShared(entry);
+			confirmingVg = null;
+		} catch (e: unknown) {
+			toast.error(e instanceof Error ? e.message : 'Failed.');
+		} finally {
+			moving = false;
+		}
+	}
+
+	/** This repo → VG. Created there first, removed here only once that worked. */
+	async function moveToVg(entry: JournalMeta) {
+		moving = true;
+		try {
+			let content = journalCache.get(entry.slug);
+			if (content === undefined) {
+				const res = await fetch(`/docs/private/journals/${entry.slug}.enc`);
+				if (!res.ok) throw new Error(`HTTP ${res.status}`);
+				content = await adminState.decryptContent(await res.json());
+			}
+			putShared(await api.send<SharedDoc>('POST', '/journals', { title: entry.title, content }));
+			await deleteEntry(entry);
+			confirmingMove = null;
+		} catch (e: unknown) {
+			toast.error(e instanceof Error ? e.message : 'Move failed.');
+		} finally {
+			moving = false;
 		}
 	}
 
@@ -172,6 +390,9 @@
 	function startCreate() {
 		editorMode = 'create';
 		editorEntry = null;
+		editorWhere = canWrite ? 'vg' : 'local';
+		editorVg = null;
+		editorCategory = 'uncategorized';
 		editorTitle = '';
 		editorDate = new Date().toISOString().slice(0, 10);
 		editorContent = '';
@@ -179,6 +400,7 @@
 
 	async function startEdit(entry: JournalMeta) {
 		editorMode = 'edit';
+		editorWhere = 'local';
 		editorEntry = entry;
 		editorTitle = entry.title;
 		editorDate = entry.date ?? '';
@@ -208,6 +430,11 @@
 		if (!title) { toast.error('Title is required.'); return; }
 		editorSaving = true;
 		try {
+			if (editorWhere === 'vg') {
+				await saveShared(title);
+				closeEditor();
+				return;
+			}
 			const slug = editorMode === 'create'
 				? await generateJournalSlug(editorContent, journalIndexState.entries.map(e => e.slug))
 				: editorEntry!.slug;
@@ -361,7 +588,7 @@
 		const local: Row[] = which === 'shared' || category ? [] : journalIndexState.entries
 			.filter((e) => !superseded.has(e.slug) && (!q || matchesSearch(e)))
 			.map((e) => ({ key: e.slug, name: e.slug, date: e.date, local: e }));
-		const vg: Row[] = which === 'local' || !adminState.active ? [] : (shared?.items ?? [])
+		const vg: Row[] = which === 'local' ? [] : (shared?.items ?? [])
 			.filter((e) => (!category || e.category_id === category) && (!q || e.title.toLowerCase().includes(q)))
 			.map((e) => ({ key: `vg-${e.id}`, name: e.title, date: e.created_at.slice(0, 10), vg: e }));
 		const all = [...local, ...vg];
@@ -407,14 +634,14 @@
 	</div>
 {/if}
 
-{#if sharedEntry && adminState.active}
+{#if sharedEntry}
 	<div class="overlay-backdrop" role="presentation" onclick={closeReader}></div>
 	<div class="reader" role="dialog" aria-modal="true">
 		<div class="overlay-header">
 			<div class="reader-meta">
 				<span class="reader-title">{sharedEntry.title}</span>
 				<span class="dim">{sharedEntry.created_at.slice(0, 10)}</span>
-				<span class="dim">shared with VG · read-only</span>
+				<span class="dim">{offline ? 'snapshot · read-only' : 'shared with VG'}</span>
 			</div>
 			<button class="close-btn" onclick={closeReader} aria-label="Close">×</button>
 		</div>
@@ -437,6 +664,9 @@
 		<div class="overlay-header">
 			<div class="editor-header-meta">
 				<span class="overlay-label">{editorMode === 'create' ? 'new entry' : 'edit entry'}</span>
+				{#if editorWhere === 'vg' && editorMode === 'edit'}
+					<span class="editor-slug-line dim">shared with VG</span>
+				{/if}
 				{#if editorMode === 'edit' && editorEntry}
 					<span class="editor-slug-line dim">{editorEntry.slug}{editorEntry.date ? ' · ' + editorEntry.date : ''}</span>
 				{/if}
@@ -453,18 +683,38 @@
 							<span class="field-label">title</span>
 							<input type="text" bind:value={editorTitle} placeholder="Entry title" />
 						</label>
-						<label class="field field-narrow">
-							<span class="field-label">date</span>
-							<input type="text" bind:value={editorDate} placeholder="YYYY-MM-DD" />
-						</label>
+						{#if editorWhere === 'local'}
+							<label class="field field-narrow">
+								<span class="field-label">date</span>
+								<input type="text" bind:value={editorDate} placeholder="YYYY-MM-DD" />
+							</label>
+						{/if}
 					</div>
+					{#if editorMode === 'create' && canWrite}
+						<label class="field">
+							<span class="field-label">where</span>
+							<select class="sort-sel" bind:value={editorWhere}>
+								<option value="vg">Shared with VG</option>
+								<option value="local">Only cwcorella</option>
+							</select>
+						</label>
+					{/if}
+					{#if editorWhere === 'vg'}
+						<label class="field">
+							<span class="field-label">category</span>
+							<select class="sort-sel" bind:value={editorCategory}>
+								{#if !writable.some((c) => c.id === editorCategory)}<option value={editorCategory}>{categoryName.get(editorCategory) ?? 'unchanged'}</option>{/if}
+								{#each writable as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
+							</select>
+						</label>
+					{/if}
 					<label class="field">
 						<span class="field-label">content (markdown)</span>
 						<textarea bind:value={editorContent} rows={20} placeholder="# Title&#10;&#10;Write here…" spellcheck="true"></textarea>
 					</label>
 				</div>
 				<div class="editor-footer">
-					{#if editorMode === 'edit' && !editorEntry?.sealed}
+					{#if editorMode === 'edit' && editorWhere === 'local' && !editorEntry?.sealed}
 						<button class="seal-btn" onclick={() => sealConfirmOpen = true} disabled={editorSaving || sealLoading}>
 							{sealLoading ? 'sealing…' : 'seal until 2095'}
 						</button>
@@ -541,6 +791,25 @@
 				</div>
 			{/if}
 			{#if sharedNote}<p class="status">{sharedNote}</p>{/if}
+			{#if pending.length}
+				<details class="held">
+					<summary class="status">{pending.length} held back from the snapshot: they look like they contain a password or key</summary>
+					<ul class="list">
+						{#each pending as h (h.ref)}
+							<li class="entry-row held-row">
+								<button class="entry-title-btn" onclick={() => openHeld(h)}>
+									<span class="entry-title">{h.title}</span>
+									<span class="entry-meta">{h.reasons.join(', ')}</span>
+								</button>
+								<div class="row-actions">
+									<button class="action-btn" onclick={() => decide(h, 'include')}>include</button>
+									<button class="action-btn" onclick={() => decide(h, 'exclude')}>keep out</button>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
 			{#if !adminState.libraryToken}<p class="status">add the library token in settings to see the journals shared with VG.</p>{/if}
 			{#if indexError}
 				<p class="status error">{indexError}</p>
@@ -553,15 +822,40 @@
 					{#each rows as row (row.key)}
 						<li>
 							{#if 'vg' in row}
-								<div class="entry-row">
-									<button class="entry-title-btn" onclick={() => openShared(row.vg)}>
-										<span class="entry-title">{row.name}</span>
-										<span class="entry-meta">{row.date} · VG{categoryName.get(row.vg.category_id ?? '') ? ` · ${categoryName.get(row.vg.category_id ?? '')}` : ''}</span>
-									</button>
-								</div>
+								{#if confirmingVg?.id === row.vg.id}
+									<div class="entry-row confirm-row">
+										<span class="dim">{confirmingVg.action === 'trash' ? `move "${row.name}" to VG's trash?` : `keep "${row.name}" only on cwcorella?`}</span>
+										<div class="row-actions">
+											<button class="action-btn danger" onclick={() => confirmVg(row.vg)} disabled={moving}>{moving ? '…' : 'confirm'}</button>
+											<button class="action-btn" onclick={() => confirmingVg = null}>cancel</button>
+										</div>
+									</div>
+								{:else}
+									<div class="entry-row">
+										<button class="entry-title-btn" onclick={() => openShared(row.vg)}>
+											<span class="entry-title">{row.name}</span>
+											<span class="entry-meta">{row.date} · VG{categoryName.get(row.vg.category_id ?? '') ? ` · ${categoryName.get(row.vg.category_id ?? '')}` : ''}</span>
+										</button>
+										{#if canWrite}
+											<div class="row-actions">
+												<button class="action-btn" onclick={() => startEditShared(row.vg)}>edit</button>
+												<button class="action-btn" onclick={() => confirmingVg = { id: row.vg.id, action: 'keep' }} title="Keep only on cwcorella">keep here</button>
+												<button class="action-btn danger" onclick={() => confirmingVg = { id: row.vg.id, action: 'trash' }} title="Move to VG's trash">×</button>
+											</div>
+										{/if}
+									</div>
+								{/if}
 							{:else}
 							{@const entry = row.local}
-							{#if confirmingSlug === entry.slug}
+							{#if confirmingMove === entry.slug}
+								<div class="entry-row confirm-row">
+									<span class="dim">share "{entry.slug}" with VG?</span>
+									<div class="row-actions">
+										<button class="action-btn danger" onclick={() => moveToVg(entry)} disabled={moving}>{moving ? '…' : 'confirm'}</button>
+										<button class="action-btn" onclick={() => confirmingMove = null}>cancel</button>
+									</div>
+								</div>
+							{:else if confirmingSlug === entry.slug}
 								<div class="entry-row confirm-row">
 									<span class="dim">delete "{entry.title}"?</span>
 									<div class="row-actions">
@@ -585,6 +879,7 @@
 									<div class="row-actions">
 										{#if !entry.sealed}
 											<button class="action-btn" onclick={() => startEdit(entry)} title="Edit content">edit</button>
+											{#if canWrite}<button class="action-btn" onclick={() => confirmingMove = entry.slug} title="Share with VG">to VG</button>{/if}
 										{/if}
 										<button class="action-btn danger" onclick={() => confirmingSlug = entry.slug} title="Delete">×</button>
 									</div>
@@ -597,6 +892,19 @@
 				<p class="count">{rows.length}{rows.length !== rowTotal ? ` of ${rowTotal}` : ''} {rows.length === 1 ? 'entry' : 'entries'}{superseded.size ? ` · ${superseded.size} older ${superseded.size === 1 ? 'copy' : 'copies'} hidden (same text on VG)` : ''}</p>
 			{/if}
 		{:else if archiveState.mode}
+			{#if sharedNote}<p class="status">{sharedNote}</p>{/if}
+			{#if shared}
+				<ul class="list">
+					{#each shared.items.filter((e) => !searchQuery.trim() || e.title.toLowerCase().includes(searchQuery.trim().toLowerCase())) as e (e.id)}
+						<li class="entry-row">
+							<button class="entry-title-btn" onclick={() => openShared(e)}>
+								<span class="entry-title">{e.title}</span>
+								<span class="entry-meta">{e.created_at.slice(0, 10)} · VG</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			{#if filteredArchive.length === 0}
 				<p class="status">{searchQuery.trim() ? 'no matches.' : 'no entries.'}</p>
 			{:else}
@@ -684,6 +992,9 @@
 		background: rgba(var(--ui-rgb), 0.06); border: 1px solid var(--glass-border);
 		border-radius: 3px; padding: 0.35rem 0.75rem;
 	}
+	.held { margin-bottom: 1.5rem; }
+	.held summary { cursor: pointer; }
+	.held-row { list-style: none; }
 	.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: -1.5rem 0 1.5rem; }
 	.sort-sel {
 		background: none; border: 1px solid rgba(var(--ui-rgb), 0.28); color: var(--clr-text);

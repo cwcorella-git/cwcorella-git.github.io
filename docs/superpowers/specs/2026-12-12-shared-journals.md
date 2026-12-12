@@ -1,4 +1,4 @@
-# Journals shared with Veritable Games (steps 1-2 built 2026-12-12; 3-5 not)
+# Journals shared with Veritable Games (built 2026-12-12)
 
 2026-12-12. cwcorella's 222 journals last changed 2026-03; VG's `wiki.notes` (`kind='journal'`) holds 1,373 live.
 
@@ -57,6 +57,12 @@ cwcorella-only. Nothing is deleted. This is the exact comparison; no script or t
 
 A filename-only estimate the same day found 156 strong and 36 likely matches, 30 unresolved
 (`~/.cache/journal-compare/rough-match.md` on the workstation).
+
+## As built (differences from the plan)
+
+- Daily job: `journal-snapshot.timer`; units in `scripts/systemd/`.
+- A note moved from VG to "only cwcorella" gets an ordinary noun-word filename like other local journals.
+- Old copies found on VG stay hidden on that device even after the VG note is edited.
 
 ## Build order
 

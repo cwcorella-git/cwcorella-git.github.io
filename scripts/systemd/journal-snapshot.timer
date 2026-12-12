@@ -1,0 +1,10 @@
+[Unit]
+Description=cwcorella: daily journal snapshot
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1800
+Persistent=true
+
+[Install]
+WantedBy=timers.target

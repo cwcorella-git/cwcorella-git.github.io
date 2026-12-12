@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findSuperseded, fingerprint, sharedGet } from './shared';
+import { findSuperseded, fingerprint, rememberSuperseded, sharedGet, sharedSend } from './shared';
 
 // Same input as library-api tests/test_api_journals.py.
 const CASE = 'Content-Type: text/x-zim-wiki\n# My Title\n\n<p>Héllo, **World**&nbsp;— 2nd_draft!</p>\n';
@@ -47,5 +47,24 @@ describe('sharedGet', () => {
 		await expect(sharedGet('/journals', 't', '', status(404))).rejects.toThrow('not switched on');
 		const down = (async () => { throw new TypeError(); }) as typeof fetch;
 		await expect(sharedGet('/journals', 't', '', down)).rejects.toThrow('unreachable');
+	});
+});
+
+describe('writing', () => {
+	it('sends the body and explains a conflict', async () => {
+		let seen: RequestInit = {};
+		const f = (async (_u: string, init: RequestInit) => {
+			seen = init;
+			return new Response('{}', { status: 409 });
+		}) as unknown as typeof fetch;
+		await expect(sharedSend('PUT', '/journals/1', { content: 'x' }, 't', '', f)).rejects.toThrow('changed on VG');
+		expect(seen.body).toBe('{"content":"x"}');
+	});
+
+	it('keeps a copy hidden once found', () => {
+		const m = new Map<string, string>();
+		const s = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+		rememberSuperseded(new Set(['a']), s);
+		expect([...rememberSuperseded(new Set(), s)]).toEqual(['a']);
 	});
 });

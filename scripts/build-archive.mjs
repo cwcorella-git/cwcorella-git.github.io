@@ -129,6 +129,7 @@ CONTENTS
 docs/private/journals-index.enc     encrypted journals index
 docs/private/journals/*.enc         individual journal entries (273 files)
 docs/private/links-index.enc        encrypted bookmarks (~2,000+ links)
+docs/private/vg/                    journals shared with veritablegames.com (see below)
 content-key.tlock                   time-locked content key (if present — see below)
 README.txt                          this file
 
@@ -146,7 +147,18 @@ Two key modes:
               No salt (empty salt field in .enc file).
 
 .enc files are JSON with the shape:
-  { "iv": "<base64>", "data": "<base64>", "salt": "<base64 or empty>" }
+  { "iv": "<base64>", "ct": "<base64>", "salt": "<base64 or empty>" }
+
+
+VERITABLE GAMES JOURNALS (docs/private/vg/)
+-------------------------------------------
+1. Decrypt private.enc with the content key (as any .enc file). The result is a
+   base64 PKCS#8 RSA private key.
+2. index.bin and every file in n/ have this layout:
+     4 bytes "CWJ1" | 2 bytes N (big-endian) | N bytes RSA-OAEP-SHA-256 wrapped
+     AES key | 12 bytes IV | AES-256-GCM ciphertext of gzip(JSON)
+3. Unwrap the AES key with the private key, decrypt, gunzip. index.bin lists
+   each journal's title, category, dates and file name in n/.
 
 
 TIME LOCK (content-key.tlock)
