@@ -796,7 +796,7 @@
 				</div>
 			{/if}
 			{#if sharedNote}<p class="status">{sharedNote}</p>{/if}
-			{#if pending.length}<p class="status">{pending.length} held back from the snapshot, listed first: each looks like it contains a password or key.</p>{/if}
+			{#if pending.length}<p class="status">{pending.length} held back from the snapshot, listed first: each looks like it contains a password or key. include adds it to the encrypted backup in this repo; keep out leaves it on VG only.</p>{/if}
 			{#if !adminState.libraryToken}<p class="status">add the library token in settings to see the journals shared with VG.</p>{/if}
 			{#if indexError}
 				<p class="status error">{indexError}</p>
@@ -826,13 +826,14 @@
 										</button>
 										{#if canWrite && heldById.has(row.vg.id)}
 											<div class="row-actions">
-												<button class="action-btn" onclick={() => startEditShared(row.vg)}>edit</button>
-												<button class="action-btn" onclick={() => decide(heldById.get(row.vg.id)!, 'include')}>include</button>
-												<button class="action-btn" onclick={() => decide(heldById.get(row.vg.id)!, 'exclude')}>keep out</button>
+												<button class="action-btn" onclick={() => startEditShared(row.vg)} title="Edit on VG">edit</button>
+												<button class="action-btn" onclick={() => decide(heldById.get(row.vg.id)!, 'include')} title="Add to the encrypted backup in this repo (published, readable with your key). VG is unchanged.">include</button>
+												<button class="action-btn" onclick={() => decide(heldById.get(row.vg.id)!, 'exclude')} title="Leave out of the backup. It stays on VG, but you can't read it here when the workstation is down.">keep out</button>
+												<button class="action-btn danger" onclick={() => confirmingVg = { id: row.vg.id, action: 'trash' }} title="Move to VG's trash">×</button>
 											</div>
 										{:else if canWrite}
 											<div class="row-actions">
-												<button class="action-btn" onclick={() => startEditShared(row.vg)}>edit</button>
+												<button class="action-btn" onclick={() => startEditShared(row.vg)} title="Edit on VG">edit</button>
 												<button class="action-btn" onclick={() => confirmingVg = { id: row.vg.id, action: 'keep' }} title="Keep only on cwcorella">keep here</button>
 												<button class="action-btn danger" onclick={() => confirmingVg = { id: row.vg.id, action: 'trash' }} title="Move to VG's trash">×</button>
 											</div>
