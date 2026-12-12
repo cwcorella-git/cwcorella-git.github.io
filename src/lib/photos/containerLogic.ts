@@ -83,6 +83,20 @@ export function acceptFiles<T extends { name: string; size: number }>(files: T[]
 	return { ok, rejected };
 }
 
+// ── bulk tagging ──
+/**
+ * The PUT body that adds and removes tags on one record and leaves every other typed field as it was (the server
+ * replaces the whole record). Null when the tags would not change. `current` is what the page shows as its tags.
+ */
+export function retagBody(r: RawPhoto, current: string[], add: string[], remove: string[]): EditableUser | null {
+	const drop = new Set(cleanTags(remove));
+	const before = cleanTags(current);
+	const tags = cleanTags([...before, ...add]).filter((t: string) => !drop.has(t));
+	if (tags.join('\n') === before.join('\n')) return null;
+	// the server fills every field left out with its empty default, which is what an unset field already is
+	return { ...r.user, tags } as EditableUser;
+}
+
 // ── edits ──
 export interface EditForm { title: string; caption: string; note: string; tags: string; people: string; album: string; place: string; favorite: boolean; author: string; sourceUrl: string; date: string }
 

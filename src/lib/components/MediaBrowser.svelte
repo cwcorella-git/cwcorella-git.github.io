@@ -8,11 +8,12 @@
 	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
 	import PhotoUploader from '$lib/components/PhotoUploader.svelte';
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
+	import { toast } from '$lib/admin/toast.svelte';
 	import { player } from '$lib/music/player.svelte';
 	import { stamp } from '$lib/music/queueLogic';
 	import {
 		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough,
-		suggestTags, pickTag, dropTag, describeDate, yearOf, type Filter, type TagState
+		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState
 	} from '$lib/photos/photosLogic';
 
 	// One page for every collection (photos, memes): the route says which. Nothing below may name a collection.
@@ -36,16 +37,23 @@
 	let showAllTags = $state(false);
 
 	const all = $derived(photoState.entries);
-	const shown = $derived(filterEntries(all, filter, coll.hiddenByDefault));
+	// Which hidden tags are switched on. Deliberately component state: a reload or leaving the page turns them off.
+	let revealed = $state<string[]>([]);
+	const hidden = $derived(stillHidden(coll.hiddenByDefault, revealed));
+
+	const shown = $derived(filterEntries(all, filter, hidden));
 	const groups = $derived(groupTimeline(shown, newestFirst));
-	const tags = $derived(countBy(all, (e) => e.tags));
-	const people = $derived(countBy(all, (e) => e.people));
-	const albums = $derived(countBy(all, (e) => (e.album ? [e.album] : [])));
-	const years = $derived([...new Set(all.map(yearOf).filter((y): y is string => !!y))].sort());
+	// everything that may be seen right now: counts and choices come from this, never from hidden photos
+	const pool = $derived(all.filter((e) => !isHidden(e, filter.include, hidden)));
+	const allTags = $derived(countBy(all, (e) => e.tags));
+	const tags = $derived(filterTagCounts(all, pool, coll.hiddenByDefault));
+	const people = $derived(countBy(pool, (e) => e.people));
+	const albums = $derived(countBy(pool, (e) => (e.album ? [e.album] : [])));
+	const years = $derived([...new Set(pool.map(yearOf).filter((y): y is string => !!y))].sort());
 	const visibleTags = $derived(showAllTags ? tags : tags.slice(0, 24));
 	const activeCount = $derived(
 		filter.include.length + filter.exclude.length + filter.people.length + (filter.album ? 1 : 0) + (filter.from ? 1 : 0) +
-		(filter.to ? 1 : 0) + (filter.favoritesOnly ? 1 : 0) + (filter.undatedOnly ? 1 : 0)
+		(filter.to ? 1 : 0) + (filter.favoritesOnly ? 1 : 0) + (filter.undatedOnly ? 1 : 0) + revealed.length
 	);
 
 	const tagState = (t: string): TagState => (filter.include.includes(t) ? 'include' : filter.exclude.includes(t) ? 'exclude' : 'off');
@@ -59,7 +67,8 @@
 	function togglePerson(p: string) {
 		filter.people = filter.people.includes(p) ? filter.people.filter((x) => x !== p) : [...filter.people, p];
 	}
-	const clearFilters = () => (filter = emptyFilter());
+	const clearFilters = () => { filter = emptyFilter(); revealed = []; };
+	const toggleRevealed = (t: string) => (revealed = revealed.includes(t) ? revealed.filter((x) => x !== t) : [...revealed, t]);
 	function includeTag(t: string) {
 		filter.include = [...new Set([...filter.include, t])];
 		filter.exclude = filter.exclude.filter((x) => x !== t);
@@ -93,7 +102,7 @@
 
 	// A new filter or sort starts from the top; an upload arriving must not yank the window shut.
 	$effect(() => {
-		void JSON.stringify(filter); void newestFirst;
+		void JSON.stringify(filter); void newestFirst; void revealed;
 		untrack(() => (renderCount = CHUNK));
 	});
 	$effect(() => {
@@ -120,6 +129,41 @@
 	// ── lightbox ──────────────────────────────────────────────────────────
 	const flat = $derived(groups.flatMap((y) => y.months.flatMap((m) => m.items)));
 	let openId = $state<string | null>(null);
+
+	// an open photo that just became hidden (tagged, or its switch turned off) closes, and stays closed
+	$effect(() => { if (openId && !photoState.loading && !flat.some((e) => e.id === openId)) openId = null; });
+
+	// ── bulk tagging (container photos only; the sealed capsule is read-only) ──
+	let selecting = $state(false);
+	let picked = $state<string[]>([]);
+	let anchor = '';
+	let bulkTags = $state('');
+	let bulkBusy = $state(false);
+	const selectable = $derived(flat.filter((e) => e.source === 'container').map((e) => e.id));
+	// only what is on screen can be acted on: a filter change never leaves something selected out of sight
+	const selected = $derived.by(() => { const can = new Set(selectable); return picked.filter((id) => can.has(id)); });
+	const selectedSet = $derived(new Set(selected));
+	const sealedSelected = $derived(all.filter((e) => e.ar && selectedSet.has(e.id)).length);
+
+	function endSelecting() { selecting = false; picked = []; anchor = ''; bulkTags = ''; }
+	function toggleSelect(id: string, range: boolean) {
+		const a = selectable.indexOf(anchor), b = selectable.indexOf(id);
+		if (b < 0) return;
+		if (range && a >= 0) picked = [...new Set([...selected, ...selectable.slice(Math.min(a, b), Math.max(a, b) + 1)])];
+		else picked = selectedSet.has(id) ? selected.filter((x) => x !== id) : [...selected, id];
+		anchor = id;
+	}
+	async function applyTags(mode: 'add' | 'remove') {
+		const list = bulkTags.split(',').map((t) => t.trim()).filter(Boolean);
+		if (!list.length || !selected.length || bulkBusy) return;
+		bulkBusy = true;
+		const r = await photoState.retag(selected, mode === 'add' ? list : [], mode === 'remove' ? list : []);
+		bulkBusy = false;
+		picked = r.failed; // what failed stays selected, ready to retry
+		if (r.failed.length) toast.error(`${r.changed} updated, ${r.failed.length} failed: ${r.error}`);
+		else { toast.success(`${r.changed} updated`); bulkTags = ''; }
+	}
+	const bulkHints = $derived(selecting ? suggestEditTags(bulkTags, [...allTags, ...coll.hiddenByDefault.filter((t) => !allTags.some(([x]) => x === t)).map((t): [string, number] => [t, 0])]) : []);
 
 	const title = (e: { title: string; caption: string; orig: { name: string } }) => e.title || e.caption || e.orig.name;
 	const loaded = $derived(!photoState.loading);
@@ -160,7 +204,32 @@
 						filters{activeCount ? ` · ${activeCount}` : ''}
 					</button>
 					<button class="btn" onclick={() => (newestFirst = !newestFirst)} title="sort order">{newestFirst ? 'newest first' : 'oldest first'}</button>
+					{#if coll.kind === 'image'}
+						<button class="btn" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelecting() : (selecting = true))}>{selecting ? 'done' : 'select'}</button>
+					{/if}
 				</div>
+
+				{#if selecting}
+					<div class="bulk" data-glass aria-label="tag selected">
+						<div class="row">
+							<span class="label">{selected.length} selected <span class="hint">shift-click for a range</span></span>
+							<button class="btn" onclick={() => (picked = selectable)} disabled={bulkBusy}>all {selectable.length} shown</button>
+							<button class="btn" onclick={() => (picked = [])} disabled={bulkBusy || !selected.length}>none</button>
+						</div>
+						<div class="row">
+							<input class="search tagin" bind:value={bulkTags} placeholder="tags, comma separated" aria-label="tags to add or remove" autocomplete="off" />
+							<button class="btn" onclick={() => applyTags('add')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>add</button>
+							<button class="btn" onclick={() => applyTags('remove')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>remove</button>
+							{#if bulkBusy}<span class="dim">saving…</span>{/if}
+						</div>
+						{#if bulkHints.length}
+							<div class="chips">
+								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => (bulkTags = completeEditTag(bulkTags, t))}>{t}</button>{/each}
+							</div>
+						{/if}
+						{#if sealedSelected}<p class="dim">{sealedSelected} already sealed: the Arweave index keeps their old tags.</p>{/if}
+					</div>
+				{/if}
 
 				{#if activeTags.length}
 					<div class="chips active" aria-label="active tags">
@@ -186,6 +255,17 @@
 							{/if}
 							{#if tags.length === 0}<span class="dim">no tags yet: open a {coll.one} and choose “edit details”</span>{/if}
 						</div>
+
+						{#if coll.hiddenByDefault.length}
+							<p class="label">hidden <span class="hint">off until you switch them on</span></p>
+							<div class="chips">
+								{#each coll.hiddenByDefault as t (t)}
+									<button class="chip {revealed.includes(t) ? 'include' : 'off'}" role="switch" aria-checked={revealed.includes(t)} onclick={() => toggleRevealed(t)}>
+										show {t} <span class="n">{allTags.find(([x]) => x === t)?.[1] ?? 0}</span>
+									</button>
+								{/each}
+							</div>
+						{/if}
 
 						{#if people.length}
 							<p class="label">people</p>
@@ -219,7 +299,7 @@
 							</label>
 							<label class="check"><input type="checkbox" bind:checked={filter.favoritesOnly} /> favourites</label>
 							<label class="check"><input type="checkbox" bind:checked={filter.undatedOnly} /> undated only</label>
-							{#if isFiltering(filter)}<button class="btn" onclick={clearFilters}>clear all</button>{/if}
+							{#if isFiltering(filter) || revealed.length}<button class="btn" onclick={clearFilters}>clear all</button>{/if}
 						</div>
 					</div>
 				{/if}
@@ -258,7 +338,9 @@
 								{:else}
 								<div class="grid">
 									{#each m.items as e (e.id)}
-										<button class="cell" onclick={() => (openId = e.id)} aria-label={title(e) + ', ' + describeDate(e)}>
+										<button class="cell" class:picked={selecting && selectedSet.has(e.id)} disabled={selecting && e.source !== 'container'}
+											aria-pressed={selecting ? selectedSet.has(e.id) : undefined} aria-label={title(e) + ', ' + describeDate(e)}
+											onclick={(ev) => (selecting ? toggleSelect(e.id, ev.shiftKey) : (openId = e.id))}>
 											<PhotoThumb {photoState} id={e.id} source={e.source ?? 'capsule'} alt={title(e)} />
 											{#if e.favorite}<span class="fav" aria-hidden="true">★</span>{/if}
 											{#if e.ar}<span class="seal" title="sealed to Arweave" aria-hidden="true">◆</span>{/if}
@@ -272,12 +354,12 @@
 					{#if hasMore}<div class="more" bind:this={sentinel}>loading more…</div>{/if}
 				{/if}
 
-				<p class="count">{shown.length}{shown.length !== all.length ? ` of ${all.length}` : ''} {coll.many}</p>
+				<p class="count">{shown.length}{shown.length !== pool.length ? ` of ${pool.length}` : ''} {coll.many}</p>
 			{/if}
 		</div>
 	</div>
 
-	<PhotoLightbox {photoState} {coll} knownTags={tags} {flat} bind:openId onTag={includeTag} />
+	<PhotoLightbox {photoState} {coll} knownTags={allTags} {flat} bind:openId onTag={includeTag} />
 {/if}
 
 <style>
@@ -358,6 +440,12 @@
 	.td { font-size: 0.72rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; }
 	.cell { position: relative; padding: 0; border: 0; background: none; cursor: pointer; display: block; }
+	.cell:disabled { opacity: 0.35; cursor: default; }
+	.cell.picked { outline: 3px solid var(--clr-text); outline-offset: -3px; }
+	.cell.picked::after { content: '✓'; position: absolute; left: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px #000; }
+	.bulk { position: sticky; top: 4rem; z-index: 4; border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.7rem; margin-bottom: 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); display: flex; flex-direction: column; gap: 0.5rem; }
+	.bulk .chips { margin: 0; }
+	.tagin { flex: 1 1 10rem; width: auto; min-width: 0; }
 	.fav { position: absolute; right: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.8); font-size: 0.9rem; }
 	.seal { position: absolute; left: 6px; bottom: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.9); font-size: 0.7rem; }
 	.more { text-align: center; font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--clr-text); opacity: 0.5; padding: 2rem 0; }

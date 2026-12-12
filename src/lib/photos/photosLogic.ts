@@ -55,7 +55,7 @@ const haystack = (e: PhotoEntry): string =>
  * until that tag is asked for by including it. Excluding or ignoring it keeps it hidden.
  */
 export function matches(e: PhotoEntry, f: Filter, hidden: readonly string[] = []): boolean {
-	if (hidden.some((t) => e.tags.includes(t) && !f.include.includes(t))) return false;
+	if (isHidden(e, f.include, hidden)) return false;
 	if (f.exclude.some((t) => e.tags.includes(t))) return false;
 	if (!f.include.every((t) => e.tags.includes(t))) return false;
 	if (!f.people.every((p) => e.people.includes(p))) return false;
@@ -72,6 +72,24 @@ export function matches(e: PhotoEntry, f: Filter, hidden: readonly string[] = []
 }
 
 export const filterEntries = (all: PhotoEntry[], f: Filter, hidden: readonly string[] = []): PhotoEntry[] => all.filter((e) => matches(e, f, hidden));
+
+// ── hidden tags ──
+/** An entry is hidden while ANY hidden tag it carries is neither switched on nor included. */
+export const isHidden = (e: PhotoEntry, include: readonly string[], hidden: readonly string[]): boolean =>
+	hidden.some((t) => e.tags.includes(t) && !include.includes(t));
+
+/** The hidden tags still in force, given the ones switched to "show". */
+export const stillHidden = (hidden: readonly string[], shown: readonly string[]): string[] => hidden.filter((t) => !shown.includes(t));
+
+/**
+ * Tag counts for the filter controls: only what can currently be seen, so a hidden photo does not give away its
+ * other tags. The hidden tags themselves keep their full count, so they can still be searched for.
+ */
+export function filterTagCounts(all: PhotoEntry[], pool: PhotoEntry[], hidden: readonly string[]): [string, number][] {
+	const seen = new Map(countBy(pool, (e) => e.tags));
+	for (const [t, n] of countBy(all, (e) => e.tags)) if (hidden.includes(t)) seen.set(t, n);
+	return [...seen].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
 
 // ── tags from the search box ──
 // Typing "lak" offers the tag "lake"; picking it moves it out of the text and into the tag filter, so text and

@@ -307,17 +307,18 @@ export const adminState = {
 		const pat = localStorage.getItem('cwc-admin-pat');
 		const key = localStorage.getItem('cwc-admin-key');
 		const mode = (localStorage.getItem('cwc-admin-keymode') ?? 'passphrase') as KeyMode;
+		if (pat) {
+			_pat = pat;
+		}
+		const libTok = localStorage.getItem('cwc-library-token');
+		if (libTok) _libraryToken = libTok;
+		// `active` last: pages start loading as soon as it flips, and need the token by then
 		if (key) {
 			_contentKey = key;
 			_keyMode = mode;
 			_active = true;
 			_cryptoKey = mode === 'rawkey' ? await importRawKey(key) : null;
 		}
-		if (pat) {
-			_pat = pat;
-		}
-		const libTok = localStorage.getItem('cwc-library-token');
-		if (libTok) _libraryToken = libTok;
 		_initialized = true;
 	},
 

@@ -4,7 +4,7 @@
 //   api      the library-api route prefix (its own folder and database on the server)
 //   dir      where the sealed capsule's index is served from
 //   repoDir  the same place, as a path in this repo (what promote commits to)
-//   hiddenByDefault  tags whose items stay off the timeline until the tag is included
+//   hiddenByDefault  tags whose items stay off the timeline until switched on (or the tag is included)
 export interface Collection {
 	id: 'photos' | 'memes' | 'music';
 	/** what the container holds: pictures (thumbs, lightbox, promote) or sound (rows, player bar) */
@@ -21,11 +21,11 @@ export interface Collection {
 
 export const PHOTOS: Collection = {
 	id: 'photos', kind: 'image', label: 'photos', one: 'photo', many: 'photos',
-	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: ['nsfw']
+	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: ['hidden', 'personal', 'selfie', 'nsfw']
 };
 export const MEMES: Collection = {
 	id: 'memes', kind: 'image', label: 'memes', one: 'meme', many: 'memes',
-	api: '/memes', dir: '/docs/private/memes', repoDir: 'static/docs/private/memes', hiddenByDefault: []
+	api: '/memes', dir: '/docs/private/memes', repoDir: 'static/docs/private/memes', hiddenByDefault: ['hidden', 'personal']
 };
 export const MUSIC: Collection = {
 	id: 'music', kind: 'audio', label: 'music', one: 'track', many: 'tracks',

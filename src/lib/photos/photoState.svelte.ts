@@ -7,7 +7,7 @@ import type { PhotoEntry } from './photosLogic';
 import { makeContainerApi, describeContainerError } from './containerApi';
 import { PHOTOS, MEMES, MUSIC, type Collection } from './collections';
 import { makeUploadQueue } from './uploadQueue.svelte';
-import { containerToEntry, type RawPhoto, type EditableUser } from './containerLogic';
+import { containerToEntry, retagBody, type RawPhoto, type EditableUser } from './containerLogic';
 
 // Arweave gateways, tried in order. Data on Arweave is public ciphertext: any gateway can serve it.
 export const GATEWAYS = ['https://arweave.net', 'https://ar-io.net'];
@@ -135,6 +135,24 @@ export function makePhotoState(coll: Collection) {
 		},
 
 		async save(id: string, body: EditableUser) { putRaw(await api.update(id, body)); },
+		/** Add/remove tags on many container photos, a few at a time. One failure does not stop the rest. */
+		async retag(ids: string[], add: string[], remove: string[]): Promise<{ changed: number; failed: string[]; error: string }> {
+			const todo = [...ids];
+			const failed: string[] = [];
+			let changed = 0, error = '';
+			const worker = async () => {
+				for (let id = todo.shift(); id; id = todo.shift()) {
+					const r = _raw[id];
+					if (!r) continue;
+					const body = retagBody(r, containerToEntry(r).tags, add, remove);
+					if (!body) continue;
+					try { putRaw(await api.update(id, body)); changed++; }
+					catch (e) { failed.push(id); error = describeContainerError(e); }
+				}
+			};
+			await Promise.all([worker(), worker(), worker()]);
+			return { changed, failed, error };
+		},
 		async trash(id: string) {
 			await api.trash(id);
 			_container = _container.filter((e) => e.id !== id);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { containerToEntry, acceptFiles, payloadFromForm, formFromEntry, type RawPhoto } from './containerLogic';
+import { containerToEntry, acceptFiles, payloadFromForm, formFromEntry, type RawPhoto, retagBody, type RawPhoto } from './containerLogic';
 
 const raw = (over: Partial<RawPhoto> = {}): RawPhoto => ({
 	id: 'abc', sha256: 'abc'.repeat(21) + 'a', name: 'IMG_1.jpg', bytes: 1234, ext: 'jpg', mtimeMs: Date.parse('2024-01-01'),
@@ -70,5 +70,16 @@ describe('edit form', () => {
 		expect(!bad.ok && bad.error).toMatch(/date/);
 		const bad2 = payloadFromForm({ ...formFromEntry(e, null), sourceUrl: 'javascript:alert(1)' });
 		expect(!bad2.ok && bad2.error).toMatch(/source/);
+	});
+});
+
+describe('bulk retag', () => {
+	const r = { id: 'a', user: { title: 'Lake', manualDate: { taken: '1998', precision: 'year' } } } as unknown as RawPhoto;
+	it('changes only the tags', () => {
+		expect(retagBody(r, ['lake'], [' Selfie '], [])).toEqual({ ...r.user, tags: ['lake', 'selfie'] });
+		expect(retagBody(r, ['lake', 'selfie'], [], ['SELFIE'])?.tags).toEqual(['lake']);
+	});
+	it('is null when nothing would change', () => {
+		expect(retagBody(r, ['lake'], ['Lake'], ['selfie'])).toBeNull();
 	});
 });

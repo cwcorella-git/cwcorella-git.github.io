@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, suggestTags, pickTag, dropTag, suggestEditTags, completeEditTag, type PhotoEntry } from './photosLogic';
+import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, suggestTags, pickTag, dropTag, stillHidden, filterTagCounts, suggestEditTags, completeEditTag, type PhotoEntry } from './photosLogic';
 
 const mk = (id: string, taken: string | null, precision: PhotoEntry['precision'], over: Partial<PhotoEntry> = {}): PhotoEntry => ({
 	v: 1, id, taken, precision, dateSource: taken ? 'exif' : 'unknown', title: '', caption: '', note: '', tags: [], people: [], album: '', place: '',
@@ -169,5 +169,23 @@ describe('hidden by default', () => {
 	it('stays hidden when the tag is only excluded, and with no hidden list nothing changes', () => {
 		expect(filterEntries([a, b], { ...emptyFilter(), exclude: ['lake'] }, ['receipt'])).toEqual([]);
 		expect(filterEntries([a, b], emptyFilter()).length).toBe(2);
+	});
+});
+
+describe('show switches', () => {
+	const hidden = ['personal', 'selfie'];
+	const both = mk('both', '2020-01-01', 'day', { tags: ['personal', 'selfie'] });
+	const plain = mk('plain', '2020-01-02', 'day', { tags: ['lake'] });
+	const self = mk('self', '2020-01-03', 'day', { tags: ['selfie', 'porch'] });
+	const all = [both, plain, self];
+	const seen = (shown: string[]) => ids(filterEntries(all, emptyFilter(), stillHidden(hidden, shown)));
+	it('mixes a switched-on tag back in, and needs every switch for a doubly tagged photo', () => {
+		expect(seen([])).toEqual(['plain']);
+		expect(seen(['selfie'])).toEqual(['plain', 'self']);
+		expect(seen(['personal'])).toEqual(['plain']);
+		expect(seen(['personal', 'selfie'])).toEqual(['both', 'plain', 'self']);
+	});
+	it('counts only visible tags, keeping hidden tags findable', () => {
+		expect(filterTagCounts(all, [plain], hidden)).toEqual([['selfie', 2], ['lake', 1], ['personal', 1]]);
 	});
 });
