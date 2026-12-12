@@ -74,6 +74,8 @@ export async function open<T>(privateKey: CryptoKey, bytes: Uint8Array): Promise
 }
 
 export interface SnapshotEntry {
+	/** Set when the secret scan flagged a note the operator chose to include. */
+	reasons?: string[];
 	id: number;
 	file: string;
 	title: string;

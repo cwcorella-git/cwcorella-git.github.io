@@ -83,6 +83,13 @@
 	let held = $state<HeldEntry[]>([]);
 	const canWrite = $derived(shared !== null && !offline && adminState.active);
 	const pending = $derived(held.filter((h) => !h.decision));
+	// Notes the scanner flagged, held or already included: tagged and listed first.
+	let included = $state<{ id: number; reasons?: string[] }[]>([]);
+	const flagged = $derived(new Map<number, string[]>([
+		...included.flatMap((i) => (i.reasons ? [[i.id, i.reasons] as [number, string[]]] : [])),
+		...held.map((h) => [h.id, h.reasons] as [number, string[]])
+	]));
+	const heldById = $derived(new Map(pending.map((h) => [h.id, h])));
 	const writable = $derived((shared?.categories ?? []).filter((c) => c.writable));
 
 	const api = {
@@ -137,6 +144,7 @@
 		if (snapshot) {
 			fromSnapshot(snapshot);
 			held = snapshot.index.held;
+			included = snapshot.index.items;
 			sharedNote = `${reason}. Showing the copy from ${snapshot.index.generated.slice(0, 10)}, read-only.`;
 		} else {
 			sharedNote = `shared journals unavailable: ${reason}`;
@@ -155,6 +163,7 @@
 			if (made) { toast.success('Snapshot keys made. The first copy is written within a day.'); return; }
 			snapshot = await openSnapshot((d) => adminState.decryptContent(d));
 			held = snapshot?.index.held ?? [];
+			included = snapshot?.index.items ?? [];
 		} catch {
 			toast.error('Could not check the snapshot.');
 		}
@@ -211,12 +220,6 @@
 		} finally {
 			readerLoading = false;
 		}
-	}
-
-	async function openHeld(h: HeldEntry) {
-		const entry = shared?.items.find((i) => i.id === h.id);
-		if (entry) await openShared(entry);
-		else toast.error('Not in the list any more.');
 	}
 
 	const meta = (d: SharedDoc): SharedMeta => ({
@@ -592,10 +595,12 @@
 			.filter((e) => (!category || e.category_id === category) && (!q || e.title.toLowerCase().includes(q)))
 			.map((e) => ({ key: `vg-${e.id}`, name: e.title, date: e.created_at.slice(0, 10), vg: e }));
 		const all = [...local, ...vg];
-		if (sort === 'name') return all.sort((a, b) => a.name.localeCompare(b.name));
 		const dir = sort === 'newest' ? -1 : 1;
-		const dated = all.filter((r) => r.date).sort((a, b) => dir * a.date!.localeCompare(b.date!));
-		return [...dated, ...all.filter((r) => !r.date)];
+		const ordered = sort === 'name'
+			? all.sort((a, b) => a.name.localeCompare(b.name))
+			: [...all.filter((r) => r.date).sort((a, b) => dir * a.date!.localeCompare(b.date!)), ...all.filter((r) => !r.date)];
+		const isFlagged = (r: Row) => 'vg' in r && flagged.has(r.vg.id);
+		return [...ordered.filter(isFlagged), ...ordered.filter((r) => !isFlagged(r))];
 	});
 	const rowTotal = $derived(journalIndexState.entries.length - superseded.size + (shared?.items.length ?? 0));
 	let filteredArchive = $derived(
@@ -791,25 +796,7 @@
 				</div>
 			{/if}
 			{#if sharedNote}<p class="status">{sharedNote}</p>{/if}
-			{#if pending.length}
-				<details class="held">
-					<summary class="status">{pending.length} held back from the snapshot: they look like they contain a password or key</summary>
-					<ul class="list">
-						{#each pending as h (h.ref)}
-							<li class="entry-row held-row">
-								<button class="entry-title-btn" onclick={() => openHeld(h)}>
-									<span class="entry-title">{h.title}</span>
-									<span class="entry-meta">{h.reasons.join(', ')}</span>
-								</button>
-								<div class="row-actions">
-									<button class="action-btn" onclick={() => decide(h, 'include')}>include</button>
-									<button class="action-btn" onclick={() => decide(h, 'exclude')}>keep out</button>
-								</div>
-							</li>
-						{/each}
-					</ul>
-				</details>
-			{/if}
+			{#if pending.length}<p class="status">{pending.length} held back from the snapshot, listed first: each looks like it contains a password or key.</p>{/if}
 			{#if !adminState.libraryToken}<p class="status">add the library token in settings to see the journals shared with VG.</p>{/if}
 			{#if indexError}
 				<p class="status error">{indexError}</p>
@@ -835,8 +822,15 @@
 										<button class="entry-title-btn" onclick={() => openShared(row.vg)}>
 											<span class="entry-title">{row.name}</span>
 											<span class="entry-meta">{row.date} · VG{categoryName.get(row.vg.category_id ?? '') ? ` · ${categoryName.get(row.vg.category_id ?? '')}` : ''}</span>
+											{#if flagged.has(row.vg.id)}<span class="entry-meta secret-tag">secret? {flagged.get(row.vg.id)!.join(', ')}</span>{/if}
 										</button>
-										{#if canWrite}
+										{#if canWrite && heldById.has(row.vg.id)}
+											<div class="row-actions">
+												<button class="action-btn" onclick={() => startEditShared(row.vg)}>edit</button>
+												<button class="action-btn" onclick={() => decide(heldById.get(row.vg.id)!, 'include')}>include</button>
+												<button class="action-btn" onclick={() => decide(heldById.get(row.vg.id)!, 'exclude')}>keep out</button>
+											</div>
+										{:else if canWrite}
 											<div class="row-actions">
 												<button class="action-btn" onclick={() => startEditShared(row.vg)}>edit</button>
 												<button class="action-btn" onclick={() => confirmingVg = { id: row.vg.id, action: 'keep' }} title="Keep only on cwcorella">keep here</button>
@@ -992,9 +986,7 @@
 		background: rgba(var(--ui-rgb), 0.06); border: 1px solid var(--glass-border);
 		border-radius: 3px; padding: 0.35rem 0.75rem;
 	}
-	.held { margin-bottom: 1.5rem; }
-	.held summary { cursor: pointer; }
-	.held-row { list-style: none; }
+	.secret-tag { color: var(--clr-danger); }
 	.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: -1.5rem 0 1.5rem; }
 	.sort-sel {
 		background: none; border: 1px solid rgba(var(--ui-rgb), 0.28); color: var(--clr-text);

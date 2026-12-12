@@ -100,7 +100,7 @@ async function run() {
 			held.push({ id: n.id, title: n.title, ref, reasons, decision });
 			continue;
 		}
-		items.push({ id: n.id, file, title: n.title, category_id: n.category_id, created_at: n.created_at, updated_at: n.updated_at });
+		items.push({ id: n.id, file, title: n.title, category_id: n.category_id, created_at: n.created_at, updated_at: n.updated_at, ...(reasons.length ? { reasons } : {}) });
 		if (prior?.hash !== hash || last.keyId !== keyId || !existsSync(join(vg, 'n', file))) writes.set(file, n);
 	}
 
