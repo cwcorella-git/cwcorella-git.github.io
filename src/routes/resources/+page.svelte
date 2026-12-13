@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import data from '$lib/resources.json';
+	import { parseUrl, type AssetsUrl } from '$lib/assetsLogic';
+	import AssetsTab from '$lib/components/resources/AssetsTab.svelte';
 	import {
 		groupByCluster, host, shortLabel, sortByName, suggestTags,
 		type Resource, type Cluster
@@ -28,7 +31,12 @@
 		if (t.kind === 'self') selfHostableOnly = true; else cluster = t.id;
 		query = '';
 	}
+	// The query string is read after navigation only: the page is prerendered without one.
+	let url = $state.raw<AssetsUrl>(parseUrl(new URLSearchParams()));
+	afterNavigate(({ to }) => { if (to) url = parseUrl(to.url.searchParams); });
+
 	function onKey(e: KeyboardEvent) {
+		if (url.tab !== 'links') return;
 		if (e.key === 'Escape') { query = ''; cluster = ''; selfHostableOnly = false; }
 		if (e.key === 'Enter') dismissed = true;
 	}
@@ -84,7 +92,14 @@
 <svelte:window onkeydown={onKey} onscroll={track} onresize={track} />
 
 <div class="page" role="main">
-	<div class="inner" data-glass>
+	<div class="inner" class:wide={url.tab === 'assets'} data-glass>
+		<nav class="tabs" aria-label="resource collections">
+			<a href="/resources" class:on={url.tab === 'links'} data-sveltekit-noscroll>links</a>
+			<a href="/resources?tab=assets" class:on={url.tab === 'assets'} data-sveltekit-noscroll>game assets</a>
+		</nav>
+		{#if url.tab === 'assets'}
+			<AssetsTab {url} />
+		{:else}
 		<div class="search-area">
 			<div class="search-bar">
 				{#if cluster}
@@ -138,6 +153,7 @@
 			{/if}
 		</div>
 		{#if shown}<p class="count">{shown} {shown === 1 ? 'resource' : 'resources'}</p>{/if}
+		{/if}
 	</div>
 </div>
 
@@ -162,6 +178,10 @@
 		will-change: background, border-color;
 		color: var(--clr-text);
 	}
+	.inner.wide { max-width: 980px; }
+	.tabs { display: flex; gap: 1.25rem; margin-bottom: 1.25rem; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; }
+	.tabs a { color: var(--clr-text); text-decoration: none; opacity: 0.55; padding-bottom: 0.25rem; }
+	.tabs a.on { opacity: 1; border-bottom: 1px solid currentColor; }
 	.search-area { display: flex; align-items: center; gap: 1rem; margin-bottom: 2.5rem; }
 	.search-bar {
 		display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; flex: 1; min-width: 0;

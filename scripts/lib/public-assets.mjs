@@ -50,7 +50,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 	const text = (id, field, value) => {
 		if (value === null || value === undefined) return null;
 		const s = String(value).trim();
-		if (!s || /^(unknown\b|not recorded$)/i.test(s)) return null;
+		if (!s || /^(unknown\b|not (shown|captured|visible|recorded|listed|exposed)[^;,]{0,30}$)/i.test(s)) return null;
 		const why = wordingReason(s);
 		if (why && !allow.has(`${id}:${field}`)) {
 			withheld.push({ id, field, why, text: s });
