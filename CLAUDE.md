@@ -80,7 +80,7 @@ npm test          # vitest
 
 ## Architecture
 
-**Writes**: GitHub Git Data API — blobs → tree → commit → ref PATCH with `force: true`. This avoids SHA conflicts. See `src/lib/admin/github.ts`.
+**Writes**: GitHub Git Data API — blobs → tree → commit → ref PATCH, fast-forward only; if `main` moved meanwhile the same files are rebuilt on the new head. See `src/lib/admin/github.ts`.
 
 **Admin activation**: Triple-backtick (` ``` `) typed outside any input field. PAT, content key, key mode and the library token are stored in **`localStorage`** (`cwc-admin-*`, `cwc-library-token`), so admin survives new tabs and restarts until deactivated. **Correction 2026-09-26: this line said `sessionStorage` only; the code moved to `localStorage` in `6a2cd67` (2026-07-17).** The library's new-tab and bookmark links depend on it. SettingsPanel allows mid-session PAT/key updates.
 

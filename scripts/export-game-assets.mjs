@@ -68,7 +68,7 @@ async function writePrivate() {
 	const root = join(HERE, '..');
 	const file = join(root, 'static/docs/private/assets.bin');
 	const { spki } = read(join(root, VG_DIR, 'public.json'));
-	const data = selectPrivate(records, groups, existsSync(picksFile) ? read(picksFile) : {}, existsSync(rulesFile) ? read(rulesFile) : {});
+	const data = selectPrivate(records, groups, existsSync(picksFile) ? read(picksFile) : {}, existsSync(rulesFile) ? read(rulesFile) : {}, withheld);
 	const stamp = createHash('sha256').update(spki).update(JSON.stringify(data)).digest('hex');
 	const state = join(homedir(), '.local/share/asset-export');
 	const stampFile = join(state, 'private.sha256');

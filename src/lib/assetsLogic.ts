@@ -3,7 +3,7 @@ import type { PrivateAsset } from './privateAssets';
 
 export interface AssetRow {
 	id: string; name: string; type: string; store: string | null; summary: string | null; tags: string[];
-	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[]; creator: string | null; url?: string | null;
+	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[]; creator: string | null; url?: string | null; features?: string[];
 }
 export interface AssetDetail {
 	url?: string; creator?: string; features?: string[]; evidence?: string[]; price?: string; license?: string;
@@ -54,7 +54,8 @@ export function typeGroup(type: string): string {
 export interface AssetFilter { query: string; type: string; store: string; cost: string; license: string; family: string }
 export const NO_FILTER: AssetFilter = { query: '', type: '', store: '', cost: '', license: '', family: '' };
 
-export function matchesAsset(a: AssetRow, f: AssetFilter): boolean {
+/** `also`: more text to search, such as the private project names. */
+export function matchesAsset(a: AssetRow, f: AssetFilter, also: string[] = []): boolean {
 	if (f.type && typeGroup(a.type) !== f.type) return false;
 	if (f.store && a.store !== f.store) return false;
 	if (f.cost && a.cost !== f.cost) return false;
@@ -62,7 +63,7 @@ export function matchesAsset(a: AssetRow, f: AssetFilter): boolean {
 	if (f.license && licenseLabel(a.licenseStatus) !== f.license) return false;
 	const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (!words.length) return true;
-	const hay = [a.name, a.type, a.store, a.creator, a.summary, ...a.tags].join(' ').toLowerCase();
+	const hay = [a.name, a.type, a.store, a.creator, a.summary, ...a.tags, ...(a.features ?? []), ...also].join(' ').toLowerCase();
 	return words.every((w) => hay.includes(w));
 }
 

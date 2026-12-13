@@ -30,7 +30,7 @@
 	<header>
 		<div>
 			<h2>{asset.name}</h2>
-			<p class="meta">{asset.type}{asset.store ? ` · ${asset.store}` : ''} · {asset.cost} · {licenseLabel(asset.licenseStatus)}</p>
+			<p class="meta">{asset.type}{asset.store ? ` · ${asset.store}` : ''} · {asset.cost} · {licenseLabel(asset.licenseStatus)}{asset.rating ? ` · ★ ${asset.rating}${d?.ratingCount ? ` (${d.ratingCount})` : ''}` : ''}</p>
 		</div>
 		<a class="close" href={closeHref} data-sveltekit-noscroll>close ×</a>
 	</header>

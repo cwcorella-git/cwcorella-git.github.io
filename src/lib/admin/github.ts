@@ -103,55 +103,58 @@ export async function commitFiles(
 		'Content-Type': 'application/json'
 	};
 
-	// 1. Current HEAD commit SHA
-	const refRes = await fetch(`${API}/repos/${REPO}/git/ref/heads/main`, { headers });
-	if (refRes.status === 401 || refRes.status === 403) throw new Error('GITHUB_AUTH', { cause: refRes.status });
-	if (!refRes.ok) throw new Error(`Failed to get ref: ${refRes.status}`);
-	const headSha: string = (await refRes.json()).object.sha;
+	// main also moves on its own (snapshot timer, workstation pushes), so the ref is only
+	// fast-forwarded; if it moved meanwhile, the same files go onto the new head.
+	let blobShas: string[] | undefined;
+	for (let attempt = 1; ; attempt++) {
+		// 1. Current HEAD commit SHA (never from the browser cache: GitHub marks it fresh for a minute)
+		const refRes = await fetch(`${API}/repos/${REPO}/git/ref/heads/main`, { headers, cache: 'no-store' });
+		if (refRes.status === 401 || refRes.status === 403) throw new Error('GITHUB_AUTH', { cause: refRes.status });
+		if (!refRes.ok) throw new Error(`Failed to get ref: ${refRes.status}`);
+		const headSha: string = (await refRes.json()).object.sha;
 
-	// 2. Current tree SHA
-	const commitRes = await fetch(`${API}/repos/${REPO}/git/commits/${headSha}`, { headers });
-	if (!commitRes.ok) throw new Error(`Failed to get commit: ${commitRes.status}`);
-	const treeSha: string = (await commitRes.json()).tree.sha;
+		// 2. Current tree SHA
+		const commitRes = await fetch(`${API}/repos/${REPO}/git/commits/${headSha}`, { headers });
+		if (!commitRes.ok) throw new Error(`Failed to get commit: ${commitRes.status}`);
+		const treeSha: string = (await commitRes.json()).tree.sha;
 
-	// 3. Create a blob for each updated file (parallel)
-	const blobShas = await Promise.all(updates.map(async ({ content }) => {
-		const res = await fetch(`${API}/repos/${REPO}/git/blobs`, {
+		// 3. Create a blob for each updated file (parallel, once)
+		blobShas ??= await Promise.all(updates.map(async ({ content }) => {
+			const res = await fetch(`${API}/repos/${REPO}/git/blobs`, {
+				method: 'POST', headers,
+				body: JSON.stringify({ content: typeof content === 'string' ? toBase64(content) : bytesToBase64(content), encoding: 'base64' })
+			});
+			if (!res.ok) throw new Error(`Failed to create blob: ${res.status}`);
+			return (await res.json()).sha as string;
+		}));
+
+		// 4. Create tree: updates + deletions (sha: null removes a file)
+		const treeEntries = [
+			...updates.map(({ path }, i) => ({ path, mode: '100644', type: 'blob', sha: blobShas![i] })),
+			...deletions.map(path => ({ path, mode: '100644', type: 'blob', sha: null }))
+		];
+		const treeRes = await fetch(`${API}/repos/${REPO}/git/trees`, {
 			method: 'POST', headers,
-			body: JSON.stringify({ content: typeof content === 'string' ? toBase64(content) : bytesToBase64(content), encoding: 'base64' })
+			body: JSON.stringify({ base_tree: treeSha, tree: treeEntries })
 		});
-		if (!res.ok) throw new Error(`Failed to create blob: ${res.status}`);
-		return (await res.json()).sha as string;
-	}));
+		if (!treeRes.ok) throw new Error(`Failed to create tree: ${treeRes.status}`);
+		const newTreeSha: string = (await treeRes.json()).sha;
 
-	// 4. Create tree: updates + deletions (sha: null removes a file)
-	const treeEntries = [
-		...updates.map(({ path }, i) => ({ path, mode: '100644', type: 'blob', sha: blobShas[i] })),
-		...deletions.map(path => ({ path, mode: '100644', type: 'blob', sha: null }))
-	];
-	const treeRes = await fetch(`${API}/repos/${REPO}/git/trees`, {
-		method: 'POST', headers,
-		body: JSON.stringify({ base_tree: treeSha, tree: treeEntries })
-	});
-	if (!treeRes.ok) throw new Error(`Failed to create tree: ${treeRes.status}`);
-	const newTreeSha: string = (await treeRes.json()).sha;
+		// 5. Create commit
+		const newCommitRes = await fetch(`${API}/repos/${REPO}/git/commits`, {
+			method: 'POST', headers,
+			body: JSON.stringify({ message, tree: newTreeSha, parents: [headSha] })
+		});
+		if (!newCommitRes.ok) throw new Error(`Failed to create commit: ${newCommitRes.status}`);
+		const newCommitSha: string = (await newCommitRes.json()).sha;
 
-	// 5. Create commit
-	const newCommitRes = await fetch(`${API}/repos/${REPO}/git/commits`, {
-		method: 'POST', headers,
-		body: JSON.stringify({ message, tree: newTreeSha, parents: [headSha] })
-	});
-	if (!newCommitRes.ok) throw new Error(`Failed to create commit: ${newCommitRes.status}`);
-	const newCommitSha: string = (await newCommitRes.json()).sha;
-
-	// 6. Force-update ref — bypasses fast-forward check.
-	// Safe because: (a) we always write complete file state, not diffs,
-	// and (b) this is a single-admin site with no concurrent writers.
-	const patchRes = await fetch(`${API}/repos/${REPO}/git/refs/heads/main`, {
-		method: 'PATCH', headers,
-		body: JSON.stringify({ sha: newCommitSha, force: true })
-	});
-	if (!patchRes.ok) {
+		// 6. Fast-forward the ref
+		const patchRes = await fetch(`${API}/repos/${REPO}/git/refs/heads/main`, {
+			method: 'PATCH', headers,
+			body: JSON.stringify({ sha: newCommitSha, force: false })
+		});
+		if (patchRes.ok) return;
+		if (patchRes.status === 422 && attempt < 4) continue;
 		const patchErr = await patchRes.json().catch(() => ({}));
 		throw new Error(patchErr.message || `Failed to update ref: ${patchRes.status}`);
 	}

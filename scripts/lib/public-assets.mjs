@@ -105,6 +105,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 			summary: text(id, 'summary', r.summary),
 			tags: list(id, 'tags', r.tags),
 			creator: text(id, 'creator', r.creator),
+			features: list(id, 'features', r.features),
 			cost: costModel(r),
 			licenseStatus: r.licenseStatus ?? null,
 			rating: r.rating === null || r.rating === undefined || r.rating === '' ? null : Number(r.rating),
@@ -116,7 +117,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 			creator: index[index.length - 1].creator,
 			creatorUrl: safeUrl(r.creatorUrl),
 			description: prose(id, 'description', r.description),
-			features: list(id, 'features', r.features),
+			features: index[index.length - 1].features,
 			evidence: [...new Set((r.evidence ?? []).map((e) => safeUrl(e?.source)).filter(Boolean))]
 		};
 		for (const k of ['price', 'license', 'commercialUse', 'blender', 'engine', 'ratingCount', 'lastUpdate', 'captured', 'addedValue', 'nativeAlternative']) {
@@ -134,8 +135,13 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 }
 
 /** The operator's side of the catalogue. Only ever written sealed. */
-export function selectPrivate(records, groups, picks = {}, rules = {}) {
+export function selectPrivate(records, groups, picks = {}, rules = {}, withheld = []) {
 	const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
+	// what the wording gate kept off the public page comes back whole for the operator
+	const cut = new Map();
+	for (const w of withheld) (cut.get(w.id) ?? cut.set(w.id, new Set()).get(w.id)).add(w.field);
+	const full = (source, id, names = {}) => Object.fromEntries([...(cut.get(id) ?? [])].map((f) => [names[f] ?? f,
+		Array.isArray(source[f]) && f !== 'features' && f !== 'tags' ? source[f].join(', ') : source[f]]));
 	const items = {};
 	for (const r of records) {
 		const p = clean({
@@ -145,6 +151,7 @@ export function selectPrivate(records, groups, picks = {}, rules = {}) {
 			notes: r.notes,
 			review: typeof r.review === 'string' ? r.review : null,
 			tested: r.featuresTested ? 'yes' : null,
+			full: cut.has(r.id) ? full(r, r.id) : null,
 			// what was read where; seller and buyer claims, so only the source links are public
 			evidence: (r.evidence ?? []).filter((e) => e?.text).map((e) => clean({ kind: e.kind, text: e.text, source: safeUrl(e.source) }))
 		});
@@ -157,7 +164,9 @@ export function selectPrivate(records, groups, picks = {}, rules = {}) {
 		const rule = rules[g.family] ?? {};
 		const candidates = records.filter((r) => r.overlapGroups?.includes(g.id) || urls.has(canon(r.url))
 			|| rule.groups?.includes(r.overlapGroup) || rule.types?.includes(r.type)).map((r) => r.id);
-		return clean({ id: g.id, title: g.title, plan: g.decision, pick: picks[g.id], candidates });
+		const whole = full(g, g.id, { marketplace: 'notes' });
+		return clean({ id: g.id, title: g.title, plan: g.decision, pick: picks[g.id], candidates,
+			full: Object.keys(whole).length ? whole : null });
 	});
 	return { items, families };
 }

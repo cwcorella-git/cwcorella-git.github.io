@@ -289,3 +289,21 @@ describe('commitFiles with a binary file', () => {
 		expect(decodeURIComponent(escape(atob(blobs[1].content)))).toBe('héllo');
 	});
 });
+
+describe('commitFiles when main has moved', () => {
+	it('rebuilds on the new head instead of forcing', async () => {
+		let patches = 0;
+		const bodies: { force?: boolean }[] = [];
+		vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+			if (init?.method === 'PATCH') {
+				bodies.push(JSON.parse(String(init.body)));
+				return new Response('{}', { status: ++patches === 1 ? 422 : 200 });
+			}
+			const sha = url.includes('/ref/') ? { object: { sha: 'h' } } : { sha: 's', tree: { sha: 't' } };
+			return new Response(JSON.stringify(sha));
+		}));
+		await commitFiles('pat', [{ path: 'a', content: 'x' }], 'm');
+		expect(bodies.map((b) => b.force)).toEqual([false, false]);
+		vi.unstubAllGlobals();
+	});
+});

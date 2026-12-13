@@ -162,3 +162,20 @@ and a mocked GitHub at 1280 and 390; a save with the real key and token has not 
   depreciate the app." Do not remove `asset-index/desktop/`; wait to be told.
 - Waiting on the operator: try editing with the real key, say what is still missing.
 - The transcript refresh in `library-api` still waits for `transcript-paragraphs` to finish.
+
+## Sixth arc: an Opus review of the app against the web tab
+
+It found data loss in the new save path (fixed, `0677603`) and gaps. Chosen and done: withheld text
+sealed for the signed-in view, review state on cards, features in search, the comparison kept in
+`localStorage`, and `commitFiles` now fast-forwards and retries instead of forcing (site-wide).
+
+Not done, not chosen: no import of the app's `user-state.json` into the web edits; the web snapshot
+changes only on export and deploy; `overlapGroup`, the capture date and `blenderBaseline` are not
+exported; family-view labels and caveat; "reset state only"; per-row revert in the plan; hidden records
+cannot be opened; an unsaved note is dropped on close without a warning.
+
+## Resume here (latest; replaces the blocks above)
+
+- The desktop app stays until the operator says otherwise.
+- Waiting on the operator: try editing with the real key and token (never done).
+- The transcript refresh in `library-api` still waits for `transcript-paragraphs` to finish.

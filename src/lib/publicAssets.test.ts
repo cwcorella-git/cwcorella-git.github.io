@@ -66,3 +66,12 @@ describe('the sealed half', () => {
 		expect(data.families[0]).toEqual({ id: 'f', title: 'T', plan: 'try it', pick: 'a' });
 	});
 });
+
+describe('the sealed half', () => {
+	it('carries whole what the public page withheld', () => {
+		const rec = [{ id: 'r', name: 'R', type: 't', summary: 'Held in the local demo library.' }];
+		const pub = selectAssets(rec, []);
+		expect(pub.index.items[0].summary).toBeNull();
+		expect(selectPrivate(rec, [], {}, {}, pub.withheld).items.r.full).toEqual({ summary: rec[0].summary });
+	});
+});

@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		NO_FILTER, MAX_COMPARE, matchesAsset, sortAssets, facet, licenseLabel, assetsHref, toggleCompare,
-		STATE_LABELS, typeGroup, sortByPriority, compareTable, toMarkdown, toCsv,
+		STATE_LABELS, typeGroup, sortByPriority, compareTable, toMarkdown, toCsv, parseUrl,
 		type AssetIndex, type AssetDetail, type AssetRow, type AssetsUrl
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
@@ -70,7 +70,9 @@
 	}
 
 	let ruledOut = $derived(new Set(hidden ?? []));
-	let items = $derived((data?.items ?? []).filter((a) => !ruledOut.has(a.id)));
+	// signed in, text the public page withholds is put back
+	let items = $derived((data?.items ?? []).filter((a) => !ruledOut.has(a.id))
+		.map((a) => (priv?.items[a.id]?.full ? { ...a, ...priv.items[a.id].full } as AssetRow : a)));
 	let hiddenItems = $derived((data?.items ?? []).filter((a) => ruledOut.has(a.id)));
 	let byId = $derived(new Map(items.map((a) => [a.id, a])));
 	// only read when signed in; dropped again on sign-out
@@ -102,7 +104,7 @@
 	}
 	let mine = $derived(priv?.items ?? {});
 	let projects = $derived([...new Set(Object.values(mine).flatMap((p) => p.projects ?? []))].sort());
-	let matched = $derived(items.filter((a) => matchesAsset(a, filter)
+	let matched = $derived(items.filter((a) => matchesAsset(a, filter, mine[a.id]?.projects)
 		&& (!project || mine[a.id]?.projects?.includes(project)) && (!mark || mine[a.id]?.state === mark)));
 	let shown = $derived(sort === 'priority' ? sortByPriority(matched, mine) : sortAssets(matched, sort));
 	let selects = $derived([
@@ -111,8 +113,12 @@
 		{ key: 'cost' as const, label: 'any cost', options: facet(items, (a) => a.cost) },
 		{ key: 'license' as const, label: 'any license', options: facet(items, (a) => licenseLabel(a.licenseStatus)) }
 	]);
+	let allFamilies = $derived((data?.families ?? []).map((f) => ({ ...f, ...priv?.families.find((p) => p.id === f.id)?.full })));
+	let fullDetails = $derived(details && priv
+		? Object.fromEntries(Object.entries(details).map(([id, d]) => [id, { ...d, ...priv.items[id]?.full } as AssetDetail]))
+		: details);
 	let families = $derived(
-		(data?.families ?? [])
+		allFamilies
 			.map((f) => ({ ...f, members: shown.filter((a) => a.families.includes(f.id)) }))
 			.filter((f) => f.members.length)
 	);
@@ -127,6 +133,17 @@
 		return { destroy: () => seen.disconnect() };
 	}
 	const nav = (change: Partial<AssetsUrl>) => goto(assetsHref(url, change), { noScroll: true, keepFocus: true });
+	// the comparison outlives the tab: only choosing changes what is kept
+	const KEPT = 'cwc-asset-compare';
+	function setCompare(compare: string[], change: Partial<AssetsUrl> = {}) {
+		localStorage.setItem(KEPT, compare.join(','));
+		nav({ compare, ...change });
+	}
+	$effect(() => {
+		if (url.tab !== 'assets' || url.compare.length) return;
+		const compare = parseUrl(new URLSearchParams({ compare: localStorage.getItem(KEPT) ?? '' })).compare;
+		if (compare.length) goto(assetsHref(url, { compare }), { noScroll: true, keepFocus: true, replaceState: true });
+	});
 	function onKey(e: KeyboardEvent) {
 		if (e.key !== 'Escape' || url.asset) return; // the dialog handles its own
 		if (url.view !== 'list') nav({ view: 'list' });
@@ -140,7 +157,7 @@
 		filter = { ...NO_FILTER, ...change };
 		nav({ view: 'list', asset: null });
 	}
-	let comparison = $derived(details ? compareTable(compared, details, mine, data?.families ?? []) : null);
+	let comparison = $derived(details ? compareTable(compared, fullDetails!, mine, allFamilies) : null);
 	let plans = $derived(Object.fromEntries((priv?.families ?? []).map((f) => [f.id, f.plan])));
 	const hrefFor = (id: string) => assetsHref(url, { asset: id });
 	let filtering = $derived(url.view === 'list' || url.view === 'families');
@@ -187,7 +204,7 @@
 		<a href={assetsHref(url, { view: 'families' })} class:on={url.view === 'families'} data-sveltekit-noscroll>families</a>
 		{#if url.compare.length}
 			<a href={assetsHref(url, { view: 'compare' })} class:on={url.view === 'compare'} data-sveltekit-noscroll>compare {url.compare.length}/{MAX_COMPARE}</a>
-			<button onclick={() => nav({ compare: [], view: 'list' })}>clear</button>
+			<button onclick={() => setCompare([], { view: 'list' })}>clear</button>
 		{/if}
 		{#if priv}<a href={assetsHref(url, { view: 'plan' })} class:on={url.view === 'plan'} data-sveltekit-noscroll>plan</a>{/if}
 		{#if adminState.active && hiddenItems.length}
@@ -215,7 +232,7 @@
 								<th scope="col">
 									<AssetImage src={a.image} alt="" />
 									<a class="name" href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a>
-									<button onclick={() => nav({ compare: toggleCompare(url.compare, a.id) })}>remove</button>
+									<button onclick={() => setCompare(toggleCompare(url.compare, a.id))}>remove</button>
 								</th>
 							{/each}
 						</tr>
@@ -242,7 +259,7 @@
 			{/each}
 		</ul>
 	{:else if url.view === 'plan' && priv}
-		<PlanView {priv} {byId} {details} {hrefFor} onedit={edits ? edit : undefined} />
+		<PlanView {priv} {byId} details={fullDetails} {hrefFor} onedit={edits ? edit : undefined} />
 	{:else if url.view === 'families'}
 		<FamiliesView {families} {plans} {hrefFor} />
 	{:else}
@@ -253,12 +270,13 @@
 						<AssetImage src={a.image} alt="" />
 						<span class="name">{a.name}</span>
 						{#if a.creator}<span class="meta">{a.creator}</span>{/if}
+						{#if mine[a.id]?.state}<span class="state">{STATE_LABELS[mine[a.id].state!]}</span>{/if}
 						<span class="meta">{a.cost}{a.store ? ` · ${a.store}` : ''}{a.rating ? ` · ★ ${a.rating}` : ''}</span>
 						<span class="meta">{a.type}</span>
 					</a>
 					{#if a.url}<a class="listing" href={a.url} target="_blank" rel="noopener noreferrer">open listing ↗</a>{/if}
 					<button class:on={url.compare.includes(a.id)} disabled={!url.compare.includes(a.id) && url.compare.length >= MAX_COMPARE}
-						onclick={() => nav({ compare: toggleCompare(url.compare, a.id) })}>{url.compare.includes(a.id) ? '✓ comparing' : 'compare'}</button>
+						onclick={() => setCompare(toggleCompare(url.compare, a.id))}>{url.compare.includes(a.id) ? '✓ comparing' : 'compare'}</button>
 				</article>
 			{:else}
 				<p class="dim">nothing matches.</p>
@@ -276,10 +294,10 @@
 			<AssetDetails asset={open} mine={priv ? mine[open.id] : undefined}
 				edited={edits?.records[open.id]} onedit={edits ? edit : undefined}
 				families={data.families.filter((f) => open.families.includes(f.id))}
-				onfamily={(family) => showOnly({ family })} ontag={(query) => showOnly({ query })} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
+				onfamily={(family) => showOnly({ family })} ontag={(query) => showOnly({ query })} detail={fullDetails?.[open.id]} closeHref={assetsHref(url, { asset: null })}
 				onhide={adminState.active ? () => { setHidden(open.id, true); nav({ asset: null }); } : undefined}
 				onclose={() => nav({ asset: null })} comparing={url.compare.includes(open.id)}
-				oncompare={() => nav({ compare: toggleCompare(url.compare, open.id) })} />
+				oncompare={() => setCompare(toggleCompare(url.compare, open.id))} />
 		{/key}
 	{:else if url.asset}
 		<p class="dim">that asset is not in the list.</p>
@@ -313,6 +331,7 @@
 	thead th { font-weight: normal; }
 	thead .name { display: block; margin: 0.35rem 0; }
 	td a, .listing { color: var(--clr-text); }
+	.state { font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; align-self: start; border: 1px solid var(--glass-border); border-radius: 2px; padding: 0.05rem 0.3rem; }
 	.listing { font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.06em; opacity: 0.7; }
 	.note { margin-top: 2rem; }
 	@media (min-width: 900px) {
