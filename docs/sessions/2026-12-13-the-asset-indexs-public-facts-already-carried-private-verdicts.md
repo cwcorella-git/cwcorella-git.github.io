@@ -66,6 +66,12 @@ cards because it ran as the deploy was still propagating; the retry loaded 60 ca
   in. Hide/restore against mocked GitHub; the signed-in view with throwaway keys. **Not checked:** signed in with the
   real key, a real hide commit, a real phone.
 - `npm run check`: 3 errors in `custom-tags.mjs`, untouched here.
+- The last full run was `npm test`: 546 passed, and the build; the live site was then checked signed out on one record.
+- The 7 records marked Excluded show publicly until the operator hides them. A hidden record's facts stay in the public
+  data file.
+- The desktop app's Compare export and Plan price total: the export moved, the total did not (no picks can be accepted
+  in a read-only view).
+- Pushes from this repo's `origin` fail (read-only deploy key); push over HTTPS with the `gh` credential helper.
 
 ## Resume here
 
@@ -79,7 +85,8 @@ Nothing on this tab is half done. Pull first (`main` moves on its own). To refre
 `static/resources`, push.
 
 Still pending from the other arc: the VG transcript paragraph run (user unit `transcript-paragraphs`, active,
-600/14195 with about 23 h left when this was written; it does not survive a reboot). When it has stopped, do the
+600/14195 with about 23 h left when this was written; it does not survive a reboot). Last log line at
+the second wrap-up: `800/14195 updated=799 single=1 skipped=0 hours_left=20.6`. When it has stopped, do the
 last `/library` refresh: `~/Projects/library-api`,
 `tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`,
 "Resume here (2026-12-13)". No background task belongs to this Claude session.
