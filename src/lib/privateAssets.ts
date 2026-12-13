@@ -6,7 +6,7 @@ import { VG_URL, importPrivate, open } from '$lib/journals/capsule';
 export const PRIVATE_URL = '/docs/private/assets.bin';
 
 export interface PrivateAsset { projects?: string[]; state?: string; priority?: number | string; notes?: string; review?: string; tested?: string; evidence?: { kind?: string; text: string; source?: string }[] }
-export interface PrivateFamily { id: string; title?: string; plan?: string; pick?: string }
+export interface PrivateFamily { id: string; title?: string; plan?: string; pick?: string; candidates?: string[]; accepted?: boolean; mine?: boolean }
 export interface PrivateData { items: Record<string, PrivateAsset>; families: PrivateFamily[] }
 
 export async function openPrivate(decrypt: (doc: EncryptedDoc) => Promise<string>): Promise<PrivateData> {

@@ -146,3 +146,19 @@ No app or add-on was run for a screenshot.
   the app (check the laptop's `~/.config/veritable-games/*/user-state.json`, move
   `desktop/launchers/{voicebake,comic-viewer}.desktop` out, delete `desktop/`, update asset-index docs).
 - The transcript refresh in `library-api` still waits for `transcript-paragraphs` to finish.
+
+## Fifth arc: editing and the app's layouts
+
+After seeing captures of the desktop app (ops Media, `asset-index-app`), the operator chose editing of
+review state, review note and plan picks, plus side filters, a master-detail families view and a plan
+table. Edits are a layer in `static/docs/private/asset-edits.enc` (content key), written from the browser
+(`src/lib/assetEdits.ts`); the catalogue in `asset-index` is not changed by them. Pick candidates come from
+`asset-index/data/plan-rules.json`, copied from the app's table. Checked signed in with a throwaway key
+and a mocked GitHub at 1280 and 390; a save with the real key and token has not happened.
+
+## Resume here (latest; replaces the blocks above)
+
+- **The desktop app stays.** Operator, 2026-12-13: "i dont think we've done enough to say it's safe to
+  depreciate the app." Do not remove `asset-index/desktop/`; wait to be told.
+- Waiting on the operator: try editing with the real key, say what is still missing.
+- The transcript refresh in `library-api` still waits for `transcript-paragraphs` to finish.

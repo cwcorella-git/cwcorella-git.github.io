@@ -42,6 +42,7 @@ if (check.status !== 0) {
 const records = read(join(SRC, 'data/assets.json')).assets;
 const groups = read(join(SRC, 'data/tool-map.json')).groups;
 const picksFile = join(SRC, 'data/plan-picks.json');
+const rulesFile = join(SRC, 'data/plan-rules.json');
 const { index, detail, withheld } = selectAssets(records, groups, { allow, shots });
 
 const counts = {};
@@ -67,7 +68,7 @@ async function writePrivate() {
 	const root = join(HERE, '..');
 	const file = join(root, 'static/docs/private/assets.bin');
 	const { spki } = read(join(root, VG_DIR, 'public.json'));
-	const data = selectPrivate(records, groups, existsSync(picksFile) ? read(picksFile) : {});
+	const data = selectPrivate(records, groups, existsSync(picksFile) ? read(picksFile) : {}, existsSync(rulesFile) ? read(rulesFile) : {});
 	const stamp = createHash('sha256').update(spki).update(JSON.stringify(data)).digest('hex');
 	const state = join(homedir(), '.local/share/asset-export');
 	const stampFile = join(state, 'private.sha256');

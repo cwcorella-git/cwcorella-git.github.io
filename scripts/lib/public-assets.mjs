@@ -134,7 +134,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 }
 
 /** The operator's side of the catalogue. Only ever written sealed. */
-export function selectPrivate(records, groups, picks = {}) {
+export function selectPrivate(records, groups, picks = {}, rules = {}) {
 	const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
 	const items = {};
 	for (const r of records) {
@@ -150,6 +150,14 @@ export function selectPrivate(records, groups, picks = {}) {
 		});
 		if (Object.keys(p).length) items[r.id] = p;
 	}
-	const families = groups.map((g) => clean({ id: g.id, title: g.title, plan: g.decision, pick: picks[g.id] }));
+	// who may be picked for a job: as the desktop app decided it
+	const canon = (u) => String(u ?? '').trim().replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase();
+	const families = groups.map((g) => {
+		const urls = new Set((g.products ?? []).map((p) => canon(p.url)).filter(Boolean));
+		const rule = rules[g.family] ?? {};
+		const candidates = records.filter((r) => r.overlapGroups?.includes(g.id) || urls.has(canon(r.url))
+			|| rule.groups?.includes(r.overlapGroup) || rule.types?.includes(r.type)).map((r) => r.id);
+		return clean({ id: g.id, title: g.title, plan: g.decision, pick: picks[g.id], candidates });
+	});
 	return { items, families };
 }

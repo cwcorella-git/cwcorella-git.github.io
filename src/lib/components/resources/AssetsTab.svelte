@@ -2,12 +2,16 @@
 	import { goto } from '$app/navigation';
 	import {
 		NO_FILTER, MAX_COMPARE, matchesAsset, sortAssets, facet, licenseLabel, assetsHref, toggleCompare,
-		STATE_LABELS, typeGroup, sortByPriority, compareTable, baselineHeading, toMarkdown, toCsv,
+		STATE_LABELS, typeGroup, sortByPriority, compareTable, toMarkdown, toCsv,
 		type AssetIndex, type AssetDetail, type AssetRow, type AssetsUrl
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
 	import AssetDetails from './AssetDetails.svelte';
+	import PlanView from './PlanView.svelte';
+	import FamiliesView from './FamiliesView.svelte';
 	import { openPrivate, type PrivateData } from '$lib/privateAssets';
+	import { applyEdits, applyPatch, loadEdits, saveEdit, type Edits, type Patch } from '$lib/assetEdits';
+	import { download } from '$lib/download';
 	import { adminState } from '$lib/admin/state.svelte';
 	import { toast } from '$lib/admin/toast.svelte';
 	import { loadHidden, saveHidden, withHidden } from '$lib/hiddenAssets';
@@ -68,13 +72,31 @@
 	let hiddenItems = $derived((data?.items ?? []).filter((a) => ruledOut.has(a.id)));
 	let byId = $derived(new Map(items.map((a) => [a.id, a])));
 	// only read when signed in; dropped again on sign-out
-	let priv = $state.raw<PrivateData | null>(null);
+	let sealed = $state.raw<PrivateData | null>(null);
+	let edits = $state.raw<Edits | null>(null);
 	$effect(() => {
-		if (!adminState.active) { priv = null; project = ''; mark = ''; sort = 'name'; return; }
+		if (!adminState.active) { sealed = null; edits = null; project = ''; mark = ''; sort = 'name'; return; }
+		const pat = adminState.pat;
 		openPrivate((doc) => adminState.decryptContent(doc))
-			.then((p) => { priv = p; sort = 'priority'; })
+			.then((p) => { sealed = p; sort = 'priority'; })
 			.catch(() => toast.error('could not open your private asset notes'));
+		if (pat) loadEdits(pat, (doc) => adminState.decryptContent(doc))
+			.then((e) => (edits = e))
+			.catch(() => toast.error('could not read your asset edits; editing is off'));
 	});
+	let priv = $derived(sealed && edits ? applyEdits(sealed, edits) : sealed);
+	async function edit(patch: Patch) {
+		const pat = adminState.pat;
+		if (!pat || !edits) return;
+		edits = applyPatch(edits, patch);
+		try {
+			await saveEdit(pat, patch, (doc) => adminState.decryptContent(doc), (text) => adminState.encryptContent(text));
+			toast.success('saved');
+		} catch {
+			toast.error('not saved');
+			edits = await loadEdits(pat, (doc) => adminState.decryptContent(doc)).catch(() => edits);
+		}
+	}
 	let mine = $derived(priv?.items ?? {});
 	let projects = $derived([...new Set(Object.values(mine).flatMap((p) => p.projects ?? []))].sort());
 	let matched = $derived(items.filter((a) => matchesAsset(a, filter)
@@ -116,21 +138,9 @@
 		nav({ view: 'list', asset: null });
 	}
 	let comparison = $derived(details ? compareTable(compared, details, mine, data?.families ?? []) : null);
-	let planTable = $derived([
-		['job', 'pick', 'price', 'licence', 'test plan'],
-		...(priv?.families ?? []).map((f) => {
-			const a = f.pick ? byId.get(f.pick) : undefined;
-			return [f.title ?? f.id, a?.name ?? 'no pick', (a && details?.[a.id]?.price) ?? '', a ? licenseLabel(a.licenseStatus) : '', f.plan ?? ''];
-		})
-	]);
-
-	function download(name: string, table: string[][], kind: 'md' | 'csv') {
-		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([kind === 'md' ? toMarkdown(table) : toCsv(table)], { type: kind === 'md' ? 'text/markdown' : 'text/csv' }));
-		a.download = `${name}.${kind}`;
-		a.click();
-		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-	}
+	let plans = $derived(Object.fromEntries((priv?.families ?? []).map((f) => [f.id, f.plan])));
+	const hrefFor = (id: string) => assetsHref(url, { asset: id });
+	let filtering = $derived(url.view === 'list' || url.view === 'families');
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -140,6 +150,8 @@
 {:else if !data || !hidden}
 	<p class="dim">loading…</p>
 {:else}
+	<div class="layout" class:side={filtering}>
+	{#if filtering}
 	<div class="controls">
 		<input type="search" bind:value={filter.query} placeholder="search {items.length} assets and add-ons" aria-label="search assets" autocomplete="off" />
 		{#each selects as s (s.key)}
@@ -165,6 +177,8 @@
 		{/if}
 		{#if filtered}<button onclick={clearFilters}>{familyTitle ? `${familyTitle} × ` : ''}clear filters</button>{/if}
 	</div>
+	{/if}
+	<div class="main">
 	<div class="views">
 		<a href={assetsHref(url, { view: 'list' })} class:on={url.view === 'list'} data-sveltekit-noscroll>all</a>
 		<a href={assetsHref(url, { view: 'families' })} class:on={url.view === 'families'} data-sveltekit-noscroll>families</a>
@@ -186,8 +200,8 @@
 			<p class="dim">loading details…</p>
 		{:else}
 			<div class="views">
-				<button onclick={() => download('asset-comparison', comparison!, 'md')}>download markdown</button>
-				<button onclick={() => download('asset-comparison', comparison!, 'csv')}>download csv</button>
+				<button onclick={() => download('asset-comparison.md', toMarkdown(comparison!))}>download markdown</button>
+				<button onclick={() => download('asset-comparison.csv', toCsv(comparison!))}>download csv</button>
 			</div>
 			<div class="compare">
 				<table style:min-width="{6 + compared.length * 11}rem">
@@ -225,39 +239,9 @@
 			{/each}
 		</ul>
 	{:else if url.view === 'plan' && priv}
-		<div class="views">
-			<button disabled={!details} onclick={() => download('asset-plan', planTable, 'md')}>download markdown</button>
-			<button disabled={!details} onclick={() => download('asset-plan', planTable, 'csv')}>download csv</button>
-		</div>
-		{#each priv.families as f (f.id)}
-			{@const a = f.pick ? byId.get(f.pick) : undefined}
-			<details>
-				<summary>{f.title} <span class="dim">{a?.name ?? 'no pick'}</span></summary>
-				{#if a}
-					<p><a href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a> <span class="dim">{a.cost} · {licenseLabel(a.licenseStatus)}</span></p>
-					{#if details?.[a.id]?.price}<p>{details[a.id].price}</p>{/if}
-				{/if}
-				{#if f.plan}<h3>test plan</h3><p>{f.plan}</p>{/if}
-			</details>
-		{/each}
+		<PlanView {priv} {byId} {details} {hrefFor} onedit={edit} />
 	{:else if url.view === 'families'}
-		<p class="dim">tools that overlap in what they do.</p>
-		{#each families as f (f.id)}
-			<details>
-				<summary>{f.title} <span class="dim">{f.members.length}</span></summary>
-				{#if f.blender}<h3>{baselineHeading(f.id)}</h3><p>{f.blender}</p>{/if}
-				{#if f.notes}<h3>what the tools add</h3><p>{f.notes}</p>{/if}
-				{#if f.sources}<p class="dim">sources: {#each f.sources as u (u)}<a href={u} target="_blank" rel="noopener noreferrer">{new URL(u).hostname.replace(/^www\./, '')}</a> {/each}</p>{/if}
-				{#if f.blender || f.notes}<h3>listed tools</h3>{/if}
-				<ul>
-					{#each f.members as a (a.id)}
-						<li><a href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a> <span class="dim">{a.cost}{a.store ? ` · ${a.store}` : ''}</span></li>
-					{/each}
-				</ul>
-			</details>
-		{:else}
-			<p class="dim">nothing matches.</p>
-		{/each}
+		<FamiliesView {families} {plans} {hrefFor} />
 	{:else}
 		<div class="cards">
 			{#each shown.slice(0, limit) as a (a.id)}
@@ -281,9 +265,13 @@
 	{/if}
 	<p class="dim note">prices, licences and ratings are dated snapshots of what each listing said. nothing here is a test result.</p>
 
+	</div>
+	</div>
+
 	{#if open}
 		{#key open.id}
 			<AssetDetails asset={open} mine={priv ? mine[open.id] : undefined}
+				edited={edits?.records[open.id]} onedit={edits ? edit : undefined}
 				families={data.families.filter((f) => open.families.includes(f.id))}
 				onfamily={(family) => showOnly({ family })} ontag={(query) => showOnly({ query })} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
 				onhide={adminState.active ? () => { setHidden(open.id, true); nav({ asset: null }); } : undefined}
@@ -324,10 +312,9 @@
 	td a, .listing { color: var(--clr-text); }
 	.listing { font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.06em; opacity: 0.7; }
 	.note { margin-top: 2rem; }
-	details { border-top: 1px solid var(--glass-border); padding: 0.6rem 0; }
-	summary { cursor: pointer; }
-	li { margin: 0.3rem 0; font-size: 0.85rem; }
-	li a, p a { color: var(--clr-text); }
-	h3 { font-size: 0.9rem; font-weight: 500; margin: 1rem 0 0.25rem; }
-	details p { font-size: 0.85rem; }
+	@media (min-width: 900px) {
+		.layout.side { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+		.side .controls { flex-direction: column; flex-wrap: nowrap; position: sticky; top: 4.5rem; margin: 0; }
+		.side .controls input, .side .controls select { flex: none; width: 100%; }
+	}
 </style>

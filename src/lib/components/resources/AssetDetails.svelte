@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { FIELDS, PRIVATE_FIELDS, LICENSE_HINTS, privateText, licenseLabel, type AssetDetail, type AssetRow, type Family } from '$lib/assetsLogic';
+	import { FIELDS, PRIVATE_FIELDS, LICENSE_HINTS, STATE_LABELS, privateText, licenseLabel, type AssetDetail, type AssetRow, type Family } from '$lib/assetsLogic';
 	import type { PrivateAsset } from '$lib/privateAssets';
 	import AssetImage from './AssetImage.svelte';
+	import type { Edits, Patch } from '$lib/assetEdits';
 
-	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide, mine, families, onfamily, ontag }: {
+	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide, mine, families, onfamily, ontag, edited, onedit }: {
 		asset: AssetRow; detail: AssetDetail | undefined; closeHref: string; comparing: boolean;
 		onclose: () => void; oncompare: () => void; onhide?: () => void; mine?: PrivateAsset;
 		families: Family[]; onfamily: (id: string) => void; ontag: (tag: string) => void;
+		edited?: Edits['records'][string]; onedit?: (patch: Patch) => void;
 	} = $props();
 
 	// showModal puts it in the top layer: the glass panel's backdrop-filter would otherwise trap position:fixed
@@ -15,6 +17,9 @@
 		return { destroy: () => node.close() };
 	}
 	let copied = $state(false);
+	// what is typed; untouched, it follows the saved note
+	let typed = $state<string | null>(null);
+	let note = $derived(typed ?? mine?.review ?? '');
 	async function copy(u: string) {
 		try { await navigator.clipboard.writeText(u); copied = true; } catch { copied = false; }
 	}
@@ -47,7 +52,7 @@
 			{/if}
 			{#if mine}
 				<dl class="mine">
-					{#each PRIVATE_FIELDS as [key, label] (key)}
+					{#each PRIVATE_FIELDS.filter(([k]) => !onedit || (k !== 'state' && k !== 'review')) as [key, label] (key)}
 						{#if privateText(mine, key)}<div><dt>{label}</dt><dd>{privateText(mine, key)}</dd></div>{/if}
 					{/each}
 				</dl>
@@ -62,6 +67,21 @@
 				{/each}
 			</dl>
 			<div class="col">
+				{#if onedit}
+					<div class="edit">
+						<label>state
+							<select value={mine?.state ?? ''} onchange={(e) => onedit({ record: asset.id, state: e.currentTarget.value })}>
+								{#if !mine?.state}<option value="">not set</option>{/if}
+								{#each Object.entries(STATE_LABELS) as [value, label] (value)}<option {value}>{label}</option>{/each}
+							</select>
+						</label>
+						<label>your review
+							<textarea rows="3" value={note} oninput={(e) => (typed = e.currentTarget.value)}></textarea>
+						</label>
+						<button disabled={note === (mine?.review ?? '')} onclick={() => onedit({ record: asset.id, review: note })}>save note</button>
+						{#if edited}<button onclick={() => { typed = null; onedit({ record: asset.id, state: undefined, review: undefined }); }}>reset to catalog</button>{/if}
+					</div>
+				{/if}
 				{#if d.features}<h3>features</h3><ul>{#each d.features as f, i (i)}<li>{f}</li>{/each}</ul>{/if}
 				{#if mine?.evidence}
 					<details>
@@ -89,6 +109,9 @@
 	.meta { font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; margin: 0.25rem 0 0; }
 	button { font-family: var(--font-ui); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--clr-text); cursor: pointer;
 		background: rgba(var(--ui-rgb), 0.06); border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.4rem 0.6rem; }
+	.edit label { display: block; font-family: var(--font-ui); font-size: 0.56rem; letter-spacing: 0.08em; text-transform: uppercase; margin: 0.6rem 0 0.3rem; }
+	select, textarea { display: block; width: 100%; margin-top: 0.2rem; font-family: var(--font-ui); font-size: 0.8rem; text-transform: none; color: var(--clr-text);
+		background: rgba(var(--ui-rgb), 0.06); border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.35rem; }
 	.chip { margin: 0 0.15rem 0.3rem 0; text-transform: none; }
 	.hint { font-size: 0.75rem; opacity: 0.7; }
 	.hero { max-width: 420px; margin-bottom: 0.6rem; }

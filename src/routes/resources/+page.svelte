@@ -178,7 +178,7 @@
 		will-change: background, border-color;
 		color: var(--clr-text);
 	}
-	.inner.wide { max-width: 980px; }
+	.inner.wide { max-width: 1240px; }
 	.tabs { display: flex; gap: 1.25rem; margin-bottom: 1.25rem; font-family: var(--font-ui); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; }
 	.tabs a { color: var(--clr-text); text-decoration: none; opacity: 0.55; padding-bottom: 0.25rem; }
 	.tabs a.on { opacity: 1; border-bottom: 1px solid currentColor; }
