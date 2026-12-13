@@ -179,3 +179,45 @@ cannot be opened; an unsaved note is dropped on close without a warning.
 - The desktop app stays until the operator says otherwise.
 - Waiting on the operator: try editing with the real key and token (never done).
 - The transcript refresh in `library-api` still waits for `transcript-paragraphs` to finish.
+
+## 7. Where the whole list stands (supersedes the tables above where they differ)
+
+| # | item | state |
+|---|---|---|
+| 1 | Frontend gaps against the desktop app | **done** — `0a1161c` |
+| 2 | Pictures (747 without → 84) | **done** — `61306c2`, `bd220d9`; asset-index `ba9c1e8`, `7f1adb8` |
+| 3 | Captures of the desktop app for the operator (ops Media, `asset-index-app`) | **done** |
+| 4 | Editing state, note and plan picks; side filters, family and plan layouts | **done** — `c3841e7`; asset-index `ff3889a` |
+| 5 | Lost or overwritten edits found by the review | **done** — `0677603` |
+| 6 | Full text signed in, state on cards, feature search, kept comparison, no force-push | **done** — `0d20ca5` |
+| 7 | Retire `asset-index/desktop/` | **blocked** — operator does not yet consider it safe |
+| 8 | Remaining review gaps (listed in the sixth arc) | **proposed** |
+| 9 | Pictures for the last 84 (would need local projects run) | **proposed** |
+| 10 | `library-api` refresh after the transcript run | **blocked** — on `transcript-paragraphs` |
+
+The withheld-strings allow list (row 6 of the first table) no longer matters to the operator's own view,
+which now gets them sealed; it still decides what visitors see. The plan tab and review editing, parked
+in the first table, are built.
+
+## Resume here (latest; replaces the blocks above)
+
+- **Nothing is half-edited.** Both repos clean and pushed (`cwcorella-git.github.io` `0d20ca5` plus this
+  doc; `asset-index` `ff3889a`). No server, Xvfb or agent of this session is left running.
+- **Next:** wait for the operator's report from a real signed-in save (key and token, never exercised).
+  If it says "not saved", start at `commitFiles` in `src/lib/admin/github.ts` (changed in `0d20ca5`,
+  affects every admin save) and `src/lib/assetEdits.ts`.
+- **Running since an earlier session:** user unit `transcript-paragraphs`, active, 2900/14195 at 21:07
+  on 2026-12-13, about 22 h left; `journalctl --user -u transcript-paragraphs`. When it finishes, in
+  `~/Projects/library-api`: `python3 -B scripts/refresh_youtube_bodies.py --allow-quotes
+  /data/backups/youtube-transcripts-2026-12-12/repaired-ids.txt` (dry run), then `--confirm`, record the
+  counts, commit. Full steps: `tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`.
+- **Signed-in browser checks:** vite preview serves `.svelte-kit/output`, not `build/`, so test-key
+  copies of `assets.bin` and `vg/private.enc` must be routed in Playwright, with `api.github.com` mocked.
+
+## Open
+
+- Never verified: a real save with the operator's key and token; the live page in a browser since
+  `0d20ca5` (only the public JSON was fetched: 1482 records, 84 without a picture); a real phone;
+  the pictures one by one by eye.
+- Review marks in the desktop app and on the site are separate stores, with no import either way. The
+  laptop's `~/.config/veritable-games/*/user-state.json` has not been checked.
