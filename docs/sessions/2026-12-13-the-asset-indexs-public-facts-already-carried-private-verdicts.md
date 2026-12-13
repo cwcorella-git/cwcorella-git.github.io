@@ -110,3 +110,23 @@ whether each new picture looks right (only that none is a shared placeholder).
 Open: 346 records still have no picture (superhivemarket pages and records with no link among them).
 **When removing `desktop/`, move `desktop/launchers/{voicebake,comic-viewer}.desktop` out first**: they belong to
 other apps and are the only copies found.
+
+The live `assets-index.json` carries the new `creator` field (checked at wrap-up, after the deploy). The live page
+was not opened in a browser after this arc.
+
+## Resume here (latest; replaces the block above)
+
+Nothing is half done, and nothing unpushed. No background task belongs to this Claude session.
+
+Waiting on the operator: try the signed-in view on cwcorella.com/resources (game assets tab) with the real key, and
+confirm the laptop has no review edits (`~/.config/veritable-games/*/user-state.json`). Then, in `asset-index`:
+move `desktop/launchers/{voicebake,comic-viewer}.desktop` out, remove `desktop/` and the menu entry, update
+CLAUDE.md and README, keep `scripts/{check_assets,new_asset,fill_images}.py`.
+
+Data refresh: `git -C ~/Projects/apps/asset-index pull`, `node scripts/export-game-assets.mjs --confirm`, `npm test`,
+commit `static/resources` and `static/docs/private/assets.bin`, push.
+
+VG transcript paragraph run (user unit `transcript-paragraphs`, not tied to this session, does not survive a reboot):
+active at 1300/14195, `skipped=0`, about 24 h left. When it stops, do the last `/library` refresh in
+`~/Projects/library-api`; steps under "Resume here (2026-12-13)" in
+`tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`.
