@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		NO_FILTER, MAX_COMPARE, matchesAsset, sortAssets, facet, licenseLabel, assetsHref, toggleCompare,
-		FIELDS, PRIVATE_FIELDS, STATE_LABELS, privateText, typeGroup, sortByPriority, compareTable, toMarkdown, toCsv,
+		STATE_LABELS, typeGroup, sortByPriority, compareTable, baselineHeading, toMarkdown, toCsv,
 		type AssetIndex, type AssetDetail, type AssetRow, type AssetsUrl
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
@@ -72,7 +72,7 @@
 	$effect(() => {
 		if (!adminState.active) { priv = null; project = ''; mark = ''; sort = 'name'; return; }
 		openPrivate((doc) => adminState.decryptContent(doc))
-			.then((p) => (priv = p))
+			.then((p) => { priv = p; sort = 'priority'; })
 			.catch(() => toast.error('could not open your private asset notes'));
 	});
 	let mine = $derived(priv?.items ?? {});
@@ -94,7 +94,7 @@
 	let open = $derived(url.asset ? byId.get(url.asset) : undefined);
 	let compared = $derived(url.compare.map((id) => byId.get(id)).filter((a): a is AssetRow => !!a));
 
-	$effect(() => { void [filter.query, filter.type, filter.store, filter.cost, filter.license, sort, project, mark]; limit = STEP; });
+	$effect(() => { void [filter.query, filter.type, filter.store, filter.cost, filter.license, filter.family, sort, project, mark]; limit = STEP; });
 
 	function more(node: HTMLElement) {
 		const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) limit += STEP; }, { rootMargin: '600px' });
@@ -108,12 +108,26 @@
 		else filter = { ...NO_FILTER };
 	}
 
-	function download(kind: 'md' | 'csv') {
-		if (!details) return;
-		const table = compareTable(compared, details, mine);
+	let familyTitle = $derived(data?.families.find((f) => f.id === filter.family)?.title);
+	let filtered = $derived(Object.values(filter).some(Boolean) || !!project || !!mark);
+	function clearFilters() { filter = { ...NO_FILTER }; project = ''; mark = ''; }
+	function showOnly(change: Partial<typeof filter>) {
+		filter = { ...NO_FILTER, ...change };
+		nav({ view: 'list', asset: null });
+	}
+	let comparison = $derived(details ? compareTable(compared, details, mine, data?.families ?? []) : null);
+	let planTable = $derived([
+		['job', 'pick', 'price', 'licence', 'test plan'],
+		...(priv?.families ?? []).map((f) => {
+			const a = f.pick ? byId.get(f.pick) : undefined;
+			return [f.title ?? f.id, a?.name ?? 'no pick', (a && details?.[a.id]?.price) ?? '', a ? licenseLabel(a.licenseStatus) : '', f.plan ?? ''];
+		})
+	]);
+
+	function download(name: string, table: string[][], kind: 'md' | 'csv') {
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(new Blob([kind === 'md' ? toMarkdown(table) : toCsv(table)], { type: kind === 'md' ? 'text/markdown' : 'text/csv' }));
-		a.download = `asset-comparison.${kind}`;
+		a.download = `${name}.${kind}`;
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 	}
@@ -149,6 +163,7 @@
 				{#each Object.entries(STATE_LABELS) as [value, label] (value)}<option {value}>{label}</option>{/each}
 			</select>
 		{/if}
+		{#if filtered}<button onclick={clearFilters}>{familyTitle ? `${familyTitle} × ` : ''}clear filters</button>{/if}
 	</div>
 	<div class="views">
 		<a href={assetsHref(url, { view: 'list' })} class:on={url.view === 'list'} data-sveltekit-noscroll>all</a>
@@ -165,37 +180,42 @@
 	</div>
 
 	{#if url.view === 'compare'}
-		{#if compared.length}
+		{#if !compared.length}
+			<p class="dim">nothing to compare yet. use “compare” on a card.</p>
+		{:else if !comparison}
+			<p class="dim">loading details…</p>
+		{:else}
 			<div class="views">
-				<button disabled={!details} onclick={() => download('md')}>download markdown</button>
-				<button disabled={!details} onclick={() => download('csv')}>download csv</button>
+				<button onclick={() => download('asset-comparison', comparison!, 'md')}>download markdown</button>
+				<button onclick={() => download('asset-comparison', comparison!, 'csv')}>download csv</button>
+			</div>
+			<div class="compare">
+				<table style:min-width="{6 + compared.length * 11}rem">
+					<thead>
+						<tr>
+							<th></th>
+							{#each compared as a (a.id)}
+								<th scope="col">
+									<AssetImage src={a.image} alt="" />
+									<a class="name" href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a>
+									<button onclick={() => nav({ compare: toggleCompare(url.compare, a.id) })}>remove</button>
+								</th>
+							{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each comparison.slice(1) as [label, ...cells] (label)}
+							<tr>
+								<th scope="row">{label}</th>
+								{#each cells as c, i (i)}
+									<td>{#if label === 'link' && c}<a href={c} target="_blank" rel="noopener noreferrer">open ↗</a>{:else}{c || '—'}{/if}</td>
+								{/each}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
 			</div>
 		{/if}
-		<div class="compare">
-			{#each compared as a (a.id)}
-				<article>
-					<AssetImage src={a.image} alt="" />
-					<a class="name" href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a>
-					<dl>
-						<dt>type</dt><dd>{a.type}</dd>
-						<dt>store</dt><dd>{a.store ?? '—'}</dd>
-						<dt>cost</dt><dd>{a.cost}</dd>
-						<dt>rating</dt><dd>{a.rating ?? '—'}</dd>
-						{#each FIELDS as [key, label] (key)}
-							<dt>{label}</dt><dd>{details?.[a.id]?.[key] ?? '—'}</dd>
-						{/each}
-						{#if priv}
-							{#each PRIVATE_FIELDS as [key, label] (key)}
-								<dt>{label}</dt><dd>{privateText(mine[a.id], key) || '—'}</dd>
-							{/each}
-						{/if}
-					</dl>
-					<button onclick={() => nav({ compare: toggleCompare(url.compare, a.id) })}>remove</button>
-				</article>
-			{:else}
-				<p class="dim">nothing to compare yet. use “compare” on a card.</p>
-			{/each}
-		</div>
 	{:else if url.view === 'hidden' && adminState.active}
 		<ul>
 			{#each hiddenItems as a (a.id)}
@@ -205,6 +225,10 @@
 			{/each}
 		</ul>
 	{:else if url.view === 'plan' && priv}
+		<div class="views">
+			<button disabled={!details} onclick={() => download('asset-plan', planTable, 'md')}>download markdown</button>
+			<button disabled={!details} onclick={() => download('asset-plan', planTable, 'csv')}>download csv</button>
+		</div>
 		{#each priv.families as f (f.id)}
 			{@const a = f.pick ? byId.get(f.pick) : undefined}
 			<details>
@@ -221,7 +245,7 @@
 		{#each families as f (f.id)}
 			<details>
 				<summary>{f.title} <span class="dim">{f.members.length}</span></summary>
-				{#if f.blender}<h3>already in Blender</h3><p>{f.blender}</p>{/if}
+				{#if f.blender}<h3>{baselineHeading(f.id)}</h3><p>{f.blender}</p>{/if}
 				{#if f.notes}<h3>what the tools add</h3><p>{f.notes}</p>{/if}
 				{#if f.sources}<p class="dim">sources: {#each f.sources as u (u)}<a href={u} target="_blank" rel="noopener noreferrer">{new URL(u).hostname.replace(/^www\./, '')}</a> {/each}</p>{/if}
 				{#if f.blender || f.notes}<h3>listed tools</h3>{/if}
@@ -241,9 +265,11 @@
 					<a class="card" href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll data-sveltekit-preload-data="off">
 						<AssetImage src={a.image} alt="" />
 						<span class="name">{a.name}</span>
+						{#if a.creator}<span class="meta">{a.creator}</span>{/if}
 						<span class="meta">{a.cost}{a.store ? ` · ${a.store}` : ''}{a.rating ? ` · ★ ${a.rating}` : ''}</span>
 						<span class="meta">{a.type}</span>
 					</a>
+					{#if a.url}<a class="listing" href={a.url} target="_blank" rel="noopener noreferrer">open listing ↗</a>{/if}
 					<button class:on={url.compare.includes(a.id)} disabled={!url.compare.includes(a.id) && url.compare.length >= MAX_COMPARE}
 						onclick={() => nav({ compare: toggleCompare(url.compare, a.id) })}>{url.compare.includes(a.id) ? '✓ comparing' : 'compare'}</button>
 				</article>
@@ -253,10 +279,13 @@
 		</div>
 		{#if shown.length > limit}<div use:more><button onclick={() => (limit += STEP)}>show more</button></div>{/if}
 	{/if}
+	<p class="dim note">prices, licences and ratings are dated snapshots of what each listing said. nothing here is a test result.</p>
 
 	{#if open}
 		{#key open.id}
-			<AssetDetails asset={open} mine={priv ? mine[open.id] : undefined} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
+			<AssetDetails asset={open} mine={priv ? mine[open.id] : undefined}
+				families={data.families.filter((f) => open.families.includes(f.id))}
+				onfamily={(family) => showOnly({ family })} ontag={(query) => showOnly({ query })} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
 				onhide={adminState.active ? () => { setHidden(open.id, true); nav({ asset: null }); } : undefined}
 				onclose={() => nav({ asset: null })} comparing={url.compare.includes(open.id)}
 				oncompare={() => nav({ compare: toggleCompare(url.compare, open.id) })} />
@@ -285,11 +314,16 @@
 	.card { display: flex; flex-direction: column; gap: 0.2rem; color: var(--clr-text); text-decoration: none; flex: 1; overflow-wrap: anywhere; }
 	.name { font-weight: 500; font-size: 0.85rem; line-height: 1.3; color: var(--clr-text); }
 	.meta { font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.55; }
-	.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; }
-	.compare article { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; overflow-wrap: anywhere; }
-	dl { margin: 0.5rem 0; font-size: 0.82rem; }
-	dt { font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.55; margin-top: 0.6rem; }
-	dd { margin: 0; }
+	.compare { overflow-x: auto; }
+	table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.82rem; }
+	th, td { border-top: 1px solid var(--glass-border); padding: 0.4rem 0.5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+	th:first-child { width: 6rem; position: sticky; left: 0; background: var(--glass-bg-heavy); }
+	th[scope="row"], thead th:first-child { font-family: var(--font-ui); font-size: 0.6rem; font-weight: normal; letter-spacing: 0.08em; text-transform: uppercase; }
+	thead th { font-weight: normal; }
+	thead .name { display: block; margin: 0.35rem 0; }
+	td a, .listing { color: var(--clr-text); }
+	.listing { font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.06em; opacity: 0.7; }
+	.note { margin-top: 2rem; }
 	details { border-top: 1px solid var(--glass-border); padding: 0.6rem 0; }
 	summary { cursor: pointer; }
 	li { margin: 0.3rem 0; font-size: 0.85rem; }

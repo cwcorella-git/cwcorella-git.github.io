@@ -1,10 +1,10 @@
-import { compareTable, toMarkdown, toCsv , typeGroup } from './assetsLogic';
+import { compareTable, toMarkdown, toCsv , typeGroup, baselineHeading } from './assetsLogic';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { matchesAsset, sortAssets, facet, parseUrl, assetsHref, toggleCompare, NO_FILTER, type AssetRow } from './assetsLogic';
 
 const a = (o: Partial<AssetRow>): AssetRow => ({ id: 'a', name: 'Alpha', type: 'Shader', store: 'Fab', summary: 'water surface',
-	tags: ['ocean'], cost: 'Paid', licenseStatus: 'listed', rating: null, image: null, families: [], ...o });
+	tags: ['ocean'], cost: 'Paid', licenseStatus: 'listed', rating: null, image: null, families: [], creator: null, ...o });
 
 describe('filtering', () => {
 	it('needs every word, across name, summary and tags', () => {
@@ -69,5 +69,15 @@ describe('type groups', () => {
 			['Retopology & remesh tool', 'Modeling & sculpting'], ['Rigged character base mesh', 'Characters, rigging & cloth'],
 			['Official demo project', 'Demos & learning'], ['Engine addon', 'Engine & game code'], ['Bundle', 'Everything else']
 		]) expect(typeGroup(type)).toBe(group);
+	});
+});
+
+describe('families', () => {
+	it('filters by family and names the right built-in baseline', () => {
+		const x = a({ families: ['family-godot-sky'] });
+		expect(matchesAsset(x, { ...NO_FILTER, family: 'family-godot-sky' })).toBe(true);
+		expect(matchesAsset(x, { ...NO_FILTER, family: 'other' })).toBe(false);
+		expect(baselineHeading('family-godot-sky')).toBe('already in Godot');
+		expect(baselineHeading('family-02-uv-workflow')).toBe('already in Blender');
 	});
 });

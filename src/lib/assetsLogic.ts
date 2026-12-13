@@ -3,7 +3,7 @@ import type { PrivateAsset } from './privateAssets';
 
 export interface AssetRow {
 	id: string; name: string; type: string; store: string | null; summary: string | null; tags: string[];
-	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[]; creator: string | null;
+	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[]; creator: string | null; url?: string | null;
 }
 export interface AssetDetail {
 	url?: string; creator?: string; features?: string[]; evidence?: string[]; price?: string; license?: string;
@@ -22,6 +22,13 @@ export const LICENSE_LABELS: Record<string, string> = {
 	listed: 'License listed', unclear: 'License unclear', 'encrypted-unclear': 'Encrypted / unclear'
 };
 export const licenseLabel = (s: string | null) => LICENSE_LABELS[s ?? ''] ?? 'Unknown';
+
+export const LICENSE_HINTS: Record<string, string> = {
+	listed: 'The listing shows a licence label. Read the exact terms for your tier before shipping.',
+	unclear: 'No reliable licence text was found. Check the listing and the seller’s terms.',
+	'encrypted-unclear': 'Store packages are often encrypted or DRM-bound. Listed for reference only.'
+};
+export const baselineHeading = (familyId: string) => (familyId.startsWith('family-godot-') ? 'already in Godot' : 'already in Blender');
 
 // The catalogue has hundreds of types, most used once. First match wins.
 const GROUPS: [string, RegExp][] = [
@@ -44,13 +51,14 @@ export function typeGroup(type: string): string {
 	return GROUPS.find(([, re]) => re.test(t))?.[0] ?? 'Everything else';
 }
 
-export interface AssetFilter { query: string; type: string; store: string; cost: string; license: string }
-export const NO_FILTER: AssetFilter = { query: '', type: '', store: '', cost: '', license: '' };
+export interface AssetFilter { query: string; type: string; store: string; cost: string; license: string; family: string }
+export const NO_FILTER: AssetFilter = { query: '', type: '', store: '', cost: '', license: '', family: '' };
 
 export function matchesAsset(a: AssetRow, f: AssetFilter): boolean {
 	if (f.type && typeGroup(a.type) !== f.type) return false;
 	if (f.store && a.store !== f.store) return false;
 	if (f.cost && a.cost !== f.cost) return false;
+	if (f.family && !a.families.includes(f.family)) return false;
 	if (f.license && licenseLabel(a.licenseStatus) !== f.license) return false;
 	const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (!words.length) return true;
@@ -131,11 +139,12 @@ export const FIELDS: [keyof AssetDetail, string][] = [
 ];
 
 /** The comparison as a table: a header row of names, then one row per field any of them has. */
-export function compareTable(items: AssetRow[], details: Record<string, AssetDetail>, priv: Record<string, PrivateAsset> = {}): string[][] {
+export function compareTable(items: AssetRow[], details: Record<string, AssetDetail>, priv: Record<string, PrivateAsset> = {}, families: Family[] = []): string[][] {
 	const rows: [string, (a: AssetRow) => unknown][] = [
 		['type', (a) => a.type], ['store', (a) => a.store], ['cost', (a) => a.cost],
 		['licence status', (a) => licenseLabel(a.licenseStatus)], ['rating', (a) => a.rating],
 		['summary', (a) => a.summary], ['tags', (a) => a.tags.join(', ')], ['link', (a) => details[a.id]?.url],
+		['capability families', (a) => families.filter((f) => a.families.includes(f.id)).map((f) => f.title).join(', ')],
 		['features', (a) => details[a.id]?.features?.join('; ')],
 		...FIELDS.map(([k, label]): [string, (a: AssetRow) => unknown] => [label, (a) => details[a.id]?.[k]]),
 		...PRIVATE_FIELDS.map(([k, label]): [string, (a: AssetRow) => unknown] => [label, (a) => privateText(priv[a.id], k)])

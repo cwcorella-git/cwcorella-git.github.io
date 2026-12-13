@@ -98,6 +98,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 		const url = safeUrl(r.url);
 		index.push({
 			id,
+			url,
 			name: r.name,
 			type: r.type,
 			store: r.marketplace && r.marketplace !== 'None' ? r.marketplace : null,
@@ -143,7 +144,9 @@ export function selectPrivate(records, groups, picks = {}) {
 			priority: r.priority === 'None' ? null : r.priority,
 			notes: r.notes,
 			review: typeof r.review === 'string' ? r.review : null,
-			tested: r.featuresTested ? 'yes' : null
+			tested: r.featuresTested ? 'yes' : null,
+			// what was read where; seller and buyer claims, so only the source links are public
+			evidence: (r.evidence ?? []).filter((e) => e?.text).map((e) => clean({ kind: e.kind, text: e.text, source: safeUrl(e.source) }))
 		});
 		if (Object.keys(p).length) items[r.id] = p;
 	}
