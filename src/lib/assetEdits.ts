@@ -3,6 +3,7 @@
 import type { EncryptedDoc } from '$lib/admin/crypto';
 import { commitFiles, getRawFile } from '$lib/admin/github';
 import type { PrivateData } from '$lib/privateAssets';
+import { inTurn } from '$lib/writeInTurn';
 
 export const EDITS_PATH = 'static/docs/private/asset-edits.enc';
 
@@ -59,16 +60,11 @@ export async function loadEdits(pat: string, decrypt: (d: EncryptedDoc) => Promi
 	return raw ? { ...noEdits(), ...JSON.parse(await decrypt(JSON.parse(raw))) } : noEdits();
 }
 
-// one write at a time, each built on what the repo holds then
-let queue: Promise<unknown> = Promise.resolve();
-
 export function saveEdit(pat: string, patch: Patch, decrypt: (d: EncryptedDoc) => Promise<string>,
 	encrypt: (s: string) => Promise<EncryptedDoc>): Promise<void> {
-	const run = queue.then(async () => {
+	return inTurn(async () => {
 		const next = applyPatch(await loadEdits(pat, decrypt), patch);
 		const content = JSON.stringify(await encrypt(JSON.stringify(next)));
 		await commitFiles(pat, [{ path: EDITS_PATH, content }], 'resources: asset review or plan edit');
 	});
-	queue = run.catch(() => {});
-	return run;
 }

@@ -34,17 +34,19 @@
 			if (!res.ok) throw new Error(String(res.status));
 			return (await res.json()) as T;
 		} catch {
-			failed = true;
 			return null;
 		}
 	}
-	$effect(() => { load<AssetIndex>('assets-index.json').then((d) => (data = d)); });
+	$effect(() => { load<AssetIndex>('assets-index.json').then((d) => { data = d; failed = !d; }); });
 	// details are only fetched once something needs them
 	let asked = false;
 	$effect(() => {
 		if (asked || !(url.asset || url.view === 'compare' || url.view === 'plan')) return;
 		asked = true;
-		load<Record<string, AssetDetail>>('assets-detail.json').then((d) => (details = d));
+		load<Record<string, AssetDetail>>('assets-detail.json').then((d) => {
+			details = d;
+			if (!d) { asked = false; toast.error('could not load the details; open something again to retry'); }
+		});
 	});
 
 	// null until read: showing the list first would flash the ruled-out records
@@ -78,7 +80,7 @@
 		if (!adminState.active) { sealed = null; edits = null; project = ''; mark = ''; sort = 'name'; return; }
 		const pat = adminState.pat;
 		openPrivate((doc) => adminState.decryptContent(doc))
-			.then((p) => { sealed = p; sort = 'priority'; })
+			.then((p) => { if (!sealed) sort = 'priority'; sealed = p; })
 			.catch(() => toast.error('could not open your private asset notes'));
 		if (pat) loadEdits(pat, (doc) => adminState.decryptContent(doc))
 			.then((e) => (edits = e))
@@ -94,7 +96,8 @@
 			toast.success('saved');
 		} catch {
 			toast.error('not saved');
-			edits = await loadEdits(pat, (doc) => adminState.decryptContent(doc)).catch(() => edits);
+			// show what the repo holds; if it cannot be read, stop editing rather than show what was not kept
+			edits = await loadEdits(pat, (doc) => adminState.decryptContent(doc)).catch(() => null);
 		}
 	}
 	let mine = $derived(priv?.items ?? {});
@@ -239,7 +242,7 @@
 			{/each}
 		</ul>
 	{:else if url.view === 'plan' && priv}
-		<PlanView {priv} {byId} {details} {hrefFor} onedit={edit} />
+		<PlanView {priv} {byId} {details} {hrefFor} onedit={edits ? edit : undefined} />
 	{:else if url.view === 'families'}
 		<FamiliesView {families} {plans} {hrefFor} />
 	{:else}

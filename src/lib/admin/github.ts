@@ -44,7 +44,8 @@ export async function getFile(pat: string, path: string): Promise<{ content: str
  */
 export async function getRawFile(pat: string, path: string): Promise<string | null> {
 	const res = await fetch(`${API}/repos/${REPO}/contents/${path}`, {
-		headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github.raw+json' }
+		headers: { Authorization: `Bearer ${pat}`, Accept: 'application/vnd.github.raw+json' },
+		cache: 'no-store'
 	});
 	if (res.status === 404) return null;
 	if (!res.ok) throw new Error(`GitHub API error: ${res.status}`);

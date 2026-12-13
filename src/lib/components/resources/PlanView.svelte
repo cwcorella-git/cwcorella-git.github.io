@@ -6,7 +6,7 @@
 
 	let { priv, byId, details, hrefFor, onedit }: {
 		priv: PrivateData; byId: Map<string, AssetRow>; details: Record<string, AssetDetail> | null;
-		hrefFor: (id: string) => string; onedit: (patch: Patch) => void;
+		hrefFor: (id: string) => string; onedit?: (patch: Patch) => void;
 	} = $props();
 
 	let rows = $derived(priv.families.map((f) => {
@@ -29,7 +29,7 @@
 		...rows.map((r) => [r.f.title ?? r.f.id, r.a?.name ?? 'none (built-in tools)', r.source, r.price, r.license, r.f.accepted ? 'yes' : '', r.f.plan ?? ''])
 	]);
 	function reset() {
-		if (confirm('Drop every pick and accept tick and go back to the catalog picks?')) onedit({ resetPlan: true });
+		if (confirm('Drop every pick and accept tick and go back to the catalog picks?')) onedit?.({ resetPlan: true });
 	}
 </script>
 
@@ -38,7 +38,7 @@
 		{#if accepted.length} · ≈ ${total.toFixed(2)} for {accepted.length - unsure} with a single price{#if unsure}, {unsure} to check by hand{/if}{/if}</span>
 	<button disabled={!details} onclick={() => download('asset-plan.md', toMarkdown(table))}>download markdown</button>
 	<button disabled={!details} onclick={() => download('asset-plan.csv', toCsv(table))}>download csv</button>
-	<button onclick={reset}>reset to catalog picks</button>
+	<button disabled={!onedit} onclick={reset}>reset to catalog picks</button>
 </div>
 
 <table>
@@ -51,8 +51,8 @@
 					{#if r.f.plan}<details><summary>test plan</summary><p>{r.f.plan}</p></details>{/if}
 				</td>
 				<td>
-					<select aria-label="pick for {r.f.title}" value={r.f.pick ?? ''}
-						onchange={(e) => onedit({ family: r.f.id, pick: e.currentTarget.value || null })}>
+					<select aria-label="pick for {r.f.title}" value={r.f.pick ?? ''} disabled={!onedit}
+						onchange={(e) => onedit?.({ family: r.f.id, pick: e.currentTarget.value || null })}>
 						<option value="">none (built-in tools)</option>
 						{#each r.options as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
 					</select>
@@ -61,8 +61,8 @@
 				<td data-label="source">{r.source}</td>
 				<td data-label="price">{r.price || '—'}</td>
 				<td data-label="licence">{r.license || '—'}</td>
-				<td data-label="accept"><input type="checkbox" aria-label="accept {r.f.title}" checked={!!r.f.accepted}
-					onchange={(e) => onedit({ family: r.f.id, accepted: e.currentTarget.checked || undefined })} /></td>
+				<td data-label="accept"><input type="checkbox" aria-label="accept {r.f.title}" checked={!!r.f.accepted} disabled={!onedit}
+					onchange={(e) => onedit?.({ family: r.f.id, accepted: e.currentTarget.checked || undefined })} /></td>
 			</tr>
 		{/each}
 	</tbody>
