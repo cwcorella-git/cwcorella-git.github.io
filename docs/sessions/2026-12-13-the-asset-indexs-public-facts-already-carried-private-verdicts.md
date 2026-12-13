@@ -130,3 +130,19 @@ VG transcript paragraph run (user unit `transcript-paragraphs`, not tied to this
 active at 1300/14195, `skipped=0`, about 24 h left. When it stops, do the last `/library` refresh in
 `~/Projects/library-api`; steps under "Resume here (2026-12-13)" in
 `tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`.
+
+## Fourth arc: the web tab still lacked things the app had
+
+Reading the app's source screen by screen found gaps the earlier review missed: no listing link or
+creator on cards, no tags or families in details, a compare view whose fields did not line up, no way
+to clear filters on a phone, Godot families headed "already in Blender". Fixed in `0a1161c`; signed-in
+additions (priority sort, plan download, sealed evidence notes) were **not** seen in a browser.
+Pictures: `61306c2`, `bd220d9` (259 from listing pages, 8 from local copies); 84 records have none.
+No app or add-on was run for a screenshot.
+
+## Resume here (latest; replaces the blocks above)
+
+- Waiting on the operator: try the signed-in view, say whether anything is still missing, then retire
+  the app (check the laptop's `~/.config/veritable-games/*/user-state.json`, move
+  `desktop/launchers/{voicebake,comic-viewer}.desktop` out, delete `desktop/`, update asset-index docs).
+- The transcript refresh in `library-api` still waits for `transcript-paragraphs` to finish.
