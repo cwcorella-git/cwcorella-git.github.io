@@ -90,3 +90,23 @@ the second wrap-up: `800/14195 updated=799 single=1 skipped=0 hours_left=20.6`. 
 last `/library` refresh: `~/Projects/library-api`,
 `tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`,
 "Resume here (2026-12-13)". No background task belongs to this Claude session.
+
+## Third arc: the Opus review and what it turned up
+
+An Opus agent reviewed `asset-index` for what was left. The desktop app never wrote to `data/`, so retiring it
+removes no way of editing. The operator took all four proposals.
+
+| item | state |
+|---|---|
+| Godot version, engine support, last activity, scope, renderer, description, creator link; search by creator | **done** `816233c` |
+| Type filter: about 430 types grouped into 14 (`typeGroup` in `assetsLogic.ts`) | **done** `816233c` |
+| Pictures: `asset-index/scripts/fill_images.py` filled 401 (GitHub and Godot Asset Store preview images) | **done**, asset-index `85d05a1` |
+| `check_assets.py` checks licence states, export runs it first; `new_asset.py`; 11 licence values normalised | **done**, asset-index `85d05a1` |
+
+Checked: 547 tests, build, `npm run check` (the 3 old errors). The 250 longest records: no scroll at 1280x800,
+no sideways overflow on a 390 px window, no page errors. Not checked: the live site after this deploy, and
+whether each new picture looks right (only that none is a shared placeholder).
+
+Open: 346 records still have no picture (superhivemarket pages and records with no link among them).
+**When removing `desktop/`, move `desktop/launchers/{voicebake,comic-viewer}.desktop` out first**: they belong to
+other apps and are the only copies found.
