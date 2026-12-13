@@ -29,6 +29,7 @@
 			{#if asset.image}<div class="hero"><AssetImage src={asset.image} alt={asset.name} /></div>{/if}
 			{#if asset.summary}<p>{asset.summary}</p>{/if}
 			{#if d?.url}<p><a href={d.url} target="_blank" rel="noopener noreferrer">open the listing ↗</a></p>{/if}
+			{#if d?.creatorUrl}<p><a href={d.creatorUrl} target="_blank" rel="noopener noreferrer">more by this creator ↗</a></p>{/if}
 			<button onclick={oncompare}>{comparing ? 'remove from compare' : 'add to compare'}</button>
 			{#if onhide}<button onclick={onhide}>hide</button>{/if}
 			{#if mine}

@@ -3,7 +3,7 @@ import type { PrivateAsset } from './privateAssets';
 
 export interface AssetRow {
 	id: string; name: string; type: string; store: string | null; summary: string | null; tags: string[];
-	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[];
+	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[]; creator: string | null;
 }
 export interface AssetDetail {
 	url?: string; creator?: string; features?: string[]; evidence?: string[]; price?: string; license?: string;
@@ -12,6 +12,8 @@ export interface AssetDetail {
 	gameEmbedding?: string; sourceRedistribution?: string; modRedistribution?: string; modDistribution?: string;
 	supportPeriod?: string; supportTerm?: string; published?: string; updateCadence?: string; version?: string;
 	sales?: string; rig?: string; topology?: string; formats?: string;
+	godot?: string; engineSupport?: string; lastActivity?: string; scope?: string; renderEngine?: string;
+	description?: string; creatorUrl?: string;
 }
 export interface Family { id: string; title: string; blender?: string; notes?: string; sources?: string[] }
 export interface AssetIndex { families: Family[]; items: AssetRow[] }
@@ -21,17 +23,38 @@ export const LICENSE_LABELS: Record<string, string> = {
 };
 export const licenseLabel = (s: string | null) => LICENSE_LABELS[s ?? ''] ?? 'Unknown';
 
+// The catalogue has hundreds of types, most used once. First match wins.
+const GROUPS: [string, RegExp][] = [
+	['Demos & learning', /\bdemo\b|learning|training|starter|tutorial/],
+	['AI tools', /\bai\b|\bai-|agent|\bmcp\b|image-to-3d|research code/],
+	['Animation', /animat|mocap|retarget|lip-sync|crowd|motion|posing|inverse-kinematics|creature simulation|mixamo/],
+	['Characters, rigging & cloth', /character|\brig|skin|weight|anatomy|hair|\bfur\b|cloth|garment|clothing|wearable|facial|bone|shape key|creature|honey select/],
+	['VFX & simulation', /\bvfx\b|fluid|liquid|simulat|destruction|fracture|volumetric|\bvdb\b|water|weather|snow|\bfog\b|fire|particle|effect|droplet|rope|cable|flock|physics/],
+	['Environment & props', /prop\b|props|environment|vegetation|terrain|rock|architect|building|foliage|scatter|plant|tree|flower|grass|river|road|interior|furnish|kitbash|warehouse|modular|asset pack|biome/],
+	['Materials & textures', /material|textur|bak|paint|decal|pbr|alpha|brush|normal map|surfac/],
+	['Shaders, lighting & rendering', /shader|render|light|compositor|compositing|post-processing|sky|cloud|atmosphere|camera|npr|line-art|hdri|noise/],
+	['Modeling & sculpting', /model|mesh|\buv\b|uv-|retopo|topology|sculpt|hard-surface|curve|geometry|bas-relief|quad|cad|slicing|photogrammetry|outliner/],
+	['Pipeline & files', /import|export|bridge|pipeline|interchange|asset (browser|library)|asset site|library|optimi|batch|backup|queue/],
+	['Engine & game code', /engine|godot|unity|game|audio|debug|profiler|framework|multiplayer|gdscript|steam|console|runtime|houdini|editor/],
+	['Code repositories', /repository/],
+	['Other Blender add-ons', /blender|add-on|addon/]
+];
+export function typeGroup(type: string): string {
+	const t = type.toLowerCase();
+	return GROUPS.find(([, re]) => re.test(t))?.[0] ?? 'Everything else';
+}
+
 export interface AssetFilter { query: string; type: string; store: string; cost: string; license: string }
 export const NO_FILTER: AssetFilter = { query: '', type: '', store: '', cost: '', license: '' };
 
 export function matchesAsset(a: AssetRow, f: AssetFilter): boolean {
-	if (f.type && a.type !== f.type) return false;
+	if (f.type && typeGroup(a.type) !== f.type) return false;
 	if (f.store && a.store !== f.store) return false;
 	if (f.cost && a.cost !== f.cost) return false;
 	if (f.license && licenseLabel(a.licenseStatus) !== f.license) return false;
 	const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (!words.length) return true;
-	const hay = [a.name, a.type, a.store, a.summary, ...a.tags].join(' ').toLowerCase();
+	const hay = [a.name, a.type, a.store, a.creator, a.summary, ...a.tags].join(' ').toLowerCase();
 	return words.every((w) => hay.includes(w));
 }
 
@@ -103,7 +126,8 @@ export const FIELDS: [keyof AssetDetail, string][] = [
 	['formats', 'formats'], ['rig', 'rig'], ['topology', 'topology'], ['ratingCount', 'ratings'], ['sales', 'sales'],
 	['published', 'published'], ['lastUpdate', 'last update'], ['updateCadence', 'update cadence'],
 	['supportTerm', 'support'], ['supportPeriod', 'support period'], ['addedValue', 'added value'],
-	['nativeAlternative', 'built-in alternative'], ['captured', 'listing read on']
+	['nativeAlternative', 'built-in alternative'], ['godot', 'Godot version'], ['engineSupport', 'engine support'],
+	['renderEngine', 'renderer'], ['scope', 'scope'], ['lastActivity', 'last activity'], ['description', 'description'], ['captured', 'listing read on']
 ];
 
 /** The comparison as a table: a header row of names, then one row per field any of them has. */

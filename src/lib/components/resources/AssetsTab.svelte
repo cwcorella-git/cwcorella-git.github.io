@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import {
 		NO_FILTER, MAX_COMPARE, matchesAsset, sortAssets, facet, licenseLabel, assetsHref, toggleCompare,
-		FIELDS, PRIVATE_FIELDS, STATE_LABELS, privateText, sortByPriority, compareTable, toMarkdown, toCsv,
+		FIELDS, PRIVATE_FIELDS, STATE_LABELS, privateText, typeGroup, sortByPriority, compareTable, toMarkdown, toCsv,
 		type AssetIndex, type AssetDetail, type AssetRow, type AssetsUrl
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
@@ -81,7 +81,7 @@
 		&& (!project || mine[a.id]?.projects?.includes(project)) && (!mark || mine[a.id]?.state === mark)));
 	let shown = $derived(sort === 'priority' ? sortByPriority(matched, mine) : sortAssets(matched, sort));
 	let selects = $derived([
-		{ key: 'type' as const, label: 'any type', options: facet(items, (a) => a.type) },
+		{ key: 'type' as const, label: 'any type', options: facet(items, (a) => typeGroup(a.type)) },
 		{ key: 'store' as const, label: 'any store', options: facet(items, (a) => a.store) },
 		{ key: 'cost' as const, label: 'any cost', options: facet(items, (a) => a.cost) },
 		{ key: 'license' as const, label: 'any license', options: facet(items, (a) => licenseLabel(a.licenseStatus)) }

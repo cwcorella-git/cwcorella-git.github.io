@@ -12,6 +12,7 @@ import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { selectAssets, selectPrivate } from './lib/public-assets.mjs';
 import { importPublic, seal, VG_DIR } from '../src/lib/journals/capsule.ts';
 
@@ -32,6 +33,12 @@ const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const shotsDir = join(OUT, 'shots');
 const shots = new Set(existsSync(shotsDir) ? readdirSync(shotsDir).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)) : []);
 const allow = new Set(existsSync(ALLOW) ? read(ALLOW) : []);
+// the catalogue's own gate: nothing is exported from data it rejects
+const check = spawnSync('python3', ['-B', join(SRC, 'scripts/check_assets.py')], { stdio: 'inherit' });
+if (check.status !== 0) {
+	console.error('check_assets.py failed; nothing written');
+	process.exit(1);
+}
 const records = read(join(SRC, 'data/assets.json')).assets;
 const groups = read(join(SRC, 'data/tool-map.json')).groups;
 const picksFile = join(SRC, 'data/plan-picks.json');

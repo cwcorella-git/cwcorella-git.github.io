@@ -1,4 +1,4 @@
-import { compareTable, toMarkdown, toCsv } from './assetsLogic';
+import { compareTable, toMarkdown, toCsv , typeGroup } from './assetsLogic';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { matchesAsset, sortAssets, facet, parseUrl, assetsHref, toggleCompare, NO_FILTER, type AssetRow } from './assetsLogic';
@@ -60,5 +60,14 @@ describe('compare export', () => {
 	it('escapes table pipes and spreadsheet formulas', () => {
 		expect(toMarkdown(t)).toContain('A\\|B');
 		expect(toCsv(t)).toContain(`"'=1+1"`);
+	});
+});
+
+describe('type groups', () => {
+	it('puts narrow types into a few groups', () => {
+		for (const [type, group] of [
+			['Retopology & remesh tool', 'Modeling & sculpting'], ['Rigged character base mesh', 'Characters, rigging & cloth'],
+			['Official demo project', 'Demos & learning'], ['Engine addon', 'Engine & game code'], ['Bundle', 'Everything else']
+		]) expect(typeGroup(type)).toBe(group);
 	});
 });

@@ -37,7 +37,8 @@ export function costModel(record) {
 // Placeholders in the rights, support and detail fields say nothing about the product.
 const PLACEHOLDER = /^(unknown|unclear|not |see |verify|check |confirm|review )|\b(verify|check|review|confirm)\b.*\b(terms?|rights|permissions|listing)\b|independent validation|\b(not (fully |currently )?|no [^.;]*)(captured|shown|established|displayed|recorded)\b/i;
 const MORE = ['gameEmbedding', 'sourceRedistribution', 'modRedistribution', 'modDistribution', 'supportPeriod', 'supportTerm',
-	'published', 'updateCadence', 'version', 'sales', 'rig', 'topology', 'formats'];
+	'published', 'updateCadence', 'version', 'sales', 'rig', 'topology', 'formats',
+	'godot', 'engineSupport', 'lastActivity', 'scope', 'renderEngine'];
 // Family notes mix facts with test suggestions, so they are filtered sentence by sentence.
 const SUGGESTION = /^(compare|test|verify|confirm|inspect|check|separately|on one|for [^,]+, (compare|test))\b|\b(compare (it|them)|should be (tested|compared|checked)|needs? (review|testing|verification)|verify)\b/i;
 
@@ -102,6 +103,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 			store: r.marketplace && r.marketplace !== 'None' ? r.marketplace : null,
 			summary: text(id, 'summary', r.summary),
 			tags: list(id, 'tags', r.tags),
+			creator: text(id, 'creator', r.creator),
 			cost: costModel(r),
 			licenseStatus: r.licenseStatus ?? null,
 			rating: r.rating === null || r.rating === undefined || r.rating === '' ? null : Number(r.rating),
@@ -110,7 +112,9 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 		});
 		const d = {
 			url,
-			creator: text(id, 'creator', r.creator),
+			creator: index[index.length - 1].creator,
+			creatorUrl: safeUrl(r.creatorUrl),
+			description: prose(id, 'description', r.description),
 			features: list(id, 'features', r.features),
 			evidence: [...new Set((r.evidence ?? []).map((e) => safeUrl(e?.source)).filter(Boolean))]
 		};
