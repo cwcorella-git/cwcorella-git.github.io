@@ -48,7 +48,31 @@ cards because it ran as the deploy was still propagating; the retry loaded 60 ca
 - The plan's JumpRail was not used: cards load 60 at a time.
 - `asset-index` edits reach the site only when the export is re-run.
 
+## Later the same day: the rest of the desktop app moved over
+
+| item | state |
+|---|---|
+| rights, support and family notes in the public export | **done** — `06813a1` |
+| one-screen details, family notes, compare download | **done** — `eb19de9` |
+| hide / restore when signed in (`static/resources/hidden.json`) | **done** — `e6e2d32` |
+| signed-in view: project, state, priority, notes, plan | **done** — `cff24c4` (plan picks: asset-index `8ab91af`) |
+| remove `desktop/` from asset-index | **waiting** on the operator |
+
+- Most rights and support text in the catalogue is a placeholder ("verify the terms"), so only tens of records have a real line.
+- Family notes are filtered sentence by sentence; other fields are still kept or dropped whole.
+- The private half is sealed to the journal snapshot's public key in `static/docs/private/assets.bin`. A new content key
+  regenerates that keypair; re-run the export afterwards.
+- Checked in Chrome: 298 records at 1280x800 and 1920x1080 do not scroll signed out; 2 of the 200 longest scroll signed
+  in. Hide/restore against mocked GitHub; the signed-in view with throwaway keys. **Not checked:** signed in with the
+  real key, a real hide commit, a real phone.
+- `npm run check`: 3 errors in `custom-tags.mjs`, untouched here.
+
 ## Resume here
+
+Waiting: the operator tries the signed-in view on cwcorella.com/resources (game assets tab) and confirms the laptop has
+no review edits (`~/.config/veritable-games/*/user-state.json`). Then remove `desktop/` and the application menu entry
+from `asset-index`, update its CLAUDE.md and README, keep `scripts/check_assets.py`. The export command above now also
+rewrites `static/docs/private/assets.bin`; commit it too.
 
 Nothing on this tab is half done. Pull first (`main` moves on its own). To refresh the data:
 `git -C ~/Projects/apps/asset-index pull`, then `node scripts/export-game-assets.mjs --confirm`, `npm test`, commit
