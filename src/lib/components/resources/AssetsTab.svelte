@@ -7,6 +7,9 @@
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
 	import AssetDetails from './AssetDetails.svelte';
+	import { adminState } from '$lib/admin/state.svelte';
+	import { toast } from '$lib/admin/toast.svelte';
+	import { loadHidden, saveHidden, withHidden } from '$lib/hiddenAssets';
 
 	let { url }: { url: AssetsUrl } = $props();
 
@@ -37,7 +40,29 @@
 		load<Record<string, AssetDetail>>('assets-detail.json').then((d) => (details = d));
 	});
 
-	let items = $derived(data?.items ?? []);
+	// null until read: showing the list first would flash the ruled-out records
+	let hidden = $state.raw<string[] | null>(null);
+	$effect(() => {
+		loadHidden(adminState.active ? adminState.pat : null)
+			.then((ids) => (hidden = ids))
+			.catch(() => { hidden = []; toast.error('could not read the hidden list'); });
+	});
+	async function setHidden(id: string, hide: boolean) {
+		const pat = adminState.pat;
+		if (!pat || !hidden) return;
+		hidden = withHidden(hidden, id, hide);
+		try {
+			await saveHidden(pat, id, hide);
+			toast.success(hide ? 'hidden; visitors see it after the deploy' : 'restored');
+		} catch {
+			hidden = withHidden(hidden, id, !hide);
+			toast.error('could not save the change');
+		}
+	}
+
+	let ruledOut = $derived(new Set(hidden ?? []));
+	let items = $derived((data?.items ?? []).filter((a) => !ruledOut.has(a.id)));
+	let hiddenItems = $derived((data?.items ?? []).filter((a) => ruledOut.has(a.id)));
 	let byId = $derived(new Map(items.map((a) => [a.id, a])));
 	let shown = $derived(sortAssets(items.filter((a) => matchesAsset(a, filter)), sort));
 	let selects = $derived([
@@ -83,7 +108,7 @@
 
 {#if failed}
 	<p class="dim">the asset list could not be loaded. reload to try again.</p>
-{:else if !data}
+{:else if !data || !hidden}
 	<p class="dim">loading…</p>
 {:else}
 	<div class="controls">
@@ -105,6 +130,9 @@
 		{#if url.compare.length}
 			<a href={assetsHref(url, { view: 'compare' })} class:on={url.view === 'compare'} data-sveltekit-noscroll>compare {url.compare.length}/{MAX_COMPARE}</a>
 			<button onclick={() => nav({ compare: [], view: 'list' })}>clear</button>
+		{/if}
+		{#if adminState.active && hiddenItems.length}
+			<a href={assetsHref(url, { view: 'hidden' })} class:on={url.view === 'hidden'} data-sveltekit-noscroll>hidden {hiddenItems.length}</a>
 		{/if}
 		<span class="dim count">{shown.length} shown</span>
 	</div>
@@ -136,6 +164,14 @@
 				<p class="dim">nothing to compare yet. use “compare” on a card.</p>
 			{/each}
 		</div>
+	{:else if url.view === 'hidden' && adminState.active}
+		<ul>
+			{#each hiddenItems as a (a.id)}
+				<li>{a.name} <span class="dim">{a.type}</span> <button onclick={() => setHidden(a.id, false)}>restore</button></li>
+			{:else}
+				<li class="dim">nothing is hidden.</li>
+			{/each}
+		</ul>
 	{:else if url.view === 'families'}
 		<p class="dim">tools that overlap in what they do.</p>
 		{#each families as f (f.id)}
@@ -177,6 +213,7 @@
 	{#if open}
 		{#key open.id}
 			<AssetDetails asset={open} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
+				onhide={adminState.active ? () => { setHidden(open.id, true); nav({ asset: null }); } : undefined}
 				onclose={() => nav({ asset: null })} comparing={url.compare.includes(open.id)}
 				oncompare={() => nav({ compare: toggleCompare(url.compare, open.id) })} />
 		{/key}

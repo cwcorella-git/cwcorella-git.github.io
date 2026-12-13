@@ -51,13 +51,13 @@ export function facet(items: AssetRow[], pick: (a: AssetRow) => string | null): 
 
 // ── the URL is the tab's state: /resources?tab=assets&view=…&asset=…&compare=a,b ──
 export const MAX_COMPARE = 4;
-export interface AssetsUrl { tab: 'links' | 'assets'; view: 'list' | 'families' | 'compare'; asset: string | null; compare: string[] }
+export interface AssetsUrl { tab: 'links' | 'assets'; view: 'list' | 'families' | 'compare' | 'hidden'; asset: string | null; compare: string[] }
 
 export function parseUrl(params: URLSearchParams): AssetsUrl {
 	const view = params.get('view');
 	return {
 		tab: params.get('tab') === 'assets' ? 'assets' : 'links',
-		view: view === 'families' || view === 'compare' ? view : 'list',
+		view: view === 'families' || view === 'compare' || view === 'hidden' ? view : 'list',
 		asset: params.get('asset'),
 		compare: [...new Set((params.get('compare') ?? '').split(',').filter(Boolean))].slice(0, MAX_COMPARE)
 	};

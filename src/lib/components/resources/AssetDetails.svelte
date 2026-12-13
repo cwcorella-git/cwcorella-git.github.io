@@ -2,9 +2,9 @@
 	import { FIELDS, licenseLabel, type AssetDetail, type AssetRow } from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
 
-	let { asset, detail: d, closeHref, comparing, onclose, oncompare }: {
+	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide }: {
 		asset: AssetRow; detail: AssetDetail | undefined; closeHref: string; comparing: boolean;
-		onclose: () => void; oncompare: () => void;
+		onclose: () => void; oncompare: () => void; onhide?: () => void;
 	} = $props();
 
 	// showModal puts it in the top layer: the glass panel's backdrop-filter would otherwise trap position:fixed
@@ -29,6 +29,7 @@
 			{#if asset.summary}<p>{asset.summary}</p>{/if}
 			{#if d?.url}<p><a href={d.url} target="_blank" rel="noopener noreferrer">open the listing ↗</a></p>{/if}
 			<button onclick={oncompare}>{comparing ? 'remove from compare' : 'add to compare'}</button>
+			{#if onhide}<button onclick={onhide}>hide</button>{/if}
 		</div>
 		{#if !d}
 			<p class="meta">loading details…</p>
