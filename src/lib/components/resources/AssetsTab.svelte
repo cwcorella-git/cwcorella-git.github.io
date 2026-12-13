@@ -2,9 +2,11 @@
 	import { goto } from '$app/navigation';
 	import {
 		NO_FILTER, MAX_COMPARE, matchesAsset, sortAssets, facet, licenseLabel, assetsHref, toggleCompare,
+		FIELDS, compareTable, toMarkdown, toCsv,
 		type AssetIndex, type AssetDetail, type AssetRow, type AssetsUrl
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
+	import AssetDetails from './AssetDetails.svelte';
 
 	let { url }: { url: AssetsUrl } = $props();
 
@@ -66,17 +68,15 @@
 		else filter = { ...NO_FILTER };
 	}
 
-	// showModal puts it in the top layer: the glass panel's backdrop-filter would otherwise trap position:fixed
-	function modal(node: HTMLDialogElement) {
-		node.showModal();
-		return { destroy: () => node.close() };
+	function download(kind: 'md' | 'csv') {
+		if (!details) return;
+		const table = compareTable(compared, details);
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(new Blob([kind === 'md' ? toMarkdown(table) : toCsv(table)], { type: kind === 'md' ? 'text/markdown' : 'text/csv' }));
+		a.download = `asset-comparison.${kind}`;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 	}
-	const FIELDS: [keyof AssetDetail, string][] = [
-		['creator', 'by'], ['price', 'price'], ['license', 'license'], ['commercialUse', 'commercial use'],
-		['blender', 'Blender'], ['engine', 'engine'], ['ratingCount', 'ratings'], ['lastUpdate', 'last update'],
-		['addedValue', 'added value'], ['nativeAlternative', 'built-in alternative'], ['captured', 'listing read on']
-	];
-	const host = (u: string) => new URL(u).hostname.replace(/^www\./, '');
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -110,6 +110,12 @@
 	</div>
 
 	{#if url.view === 'compare'}
+		{#if compared.length}
+			<div class="views">
+				<button disabled={!details} onclick={() => download('md')}>download markdown</button>
+				<button disabled={!details} onclick={() => download('csv')}>download csv</button>
+			</div>
+		{/if}
 		<div class="compare">
 			{#each compared as a (a.id)}
 				<article>
@@ -135,6 +141,10 @@
 		{#each families as f (f.id)}
 			<details>
 				<summary>{f.title} <span class="dim">{f.members.length}</span></summary>
+				{#if f.blender}<h3>already in Blender</h3><p>{f.blender}</p>{/if}
+				{#if f.notes}<h3>what the tools add</h3><p>{f.notes}</p>{/if}
+				{#if f.sources}<p class="dim">sources: {#each f.sources as u (u)}<a href={u} target="_blank" rel="noopener noreferrer">{new URL(u).hostname.replace(/^www\./, '')}</a> {/each}</p>{/if}
+				{#if f.blender || f.notes}<h3>listed tools</h3>{/if}
 				<ul>
 					{#each f.members as a (a.id)}
 						<li><a href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a> <span class="dim">{a.cost}{a.store ? ` · ${a.store}` : ''}</span></li>
@@ -165,27 +175,11 @@
 	{/if}
 
 	{#if open}
-		{@const d = details?.[open.id]}
-		<dialog use:modal aria-label={open.name} oncancel={(e) => { e.preventDefault(); nav({ asset: null }); }}>
-			<div class="sheet">
-				<a class="close" href={assetsHref(url, { asset: null })} data-sveltekit-noscroll>close ×</a>
-				<h2>{open.name}</h2>
-				{#if open.image}<div class="hero"><AssetImage src={open.image} alt={open.name} /></div>{/if}
-				<p class="meta">{open.type}{open.store ? ` · ${open.store}` : ''} · {open.cost} · {licenseLabel(open.licenseStatus)}</p>
-				{#if open.summary}<p>{open.summary}</p>{/if}
-				{#if d?.url}<p><a href={d.url} target="_blank" rel="noopener noreferrer">open the listing ↗</a></p>{/if}
-				{#if !d}<p class="dim">loading details…</p>{:else}
-					<dl>
-						{#each FIELDS as [key, label] (key)}
-							{#if d[key]}<dt>{label}</dt><dd>{d[key]}</dd>{/if}
-						{/each}
-					</dl>
-					{#if d.features}<h3>features</h3><ul>{#each d.features as f, i (i)}<li>{f}</li>{/each}</ul>{/if}
-					{#if d.evidence}<h3>sources</h3><ul>{#each d.evidence as u (u)}<li><a href={u} target="_blank" rel="noopener noreferrer">{host(u)}</a></li>{/each}</ul>{/if}
-				{/if}
-				<button onclick={() => nav({ compare: toggleCompare(url.compare, open.id) })}>{url.compare.includes(open.id) ? 'remove from compare' : 'add to compare'}</button>
-			</div>
-		</dialog>
+		{#key open.id}
+			<AssetDetails asset={open} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
+				onclose={() => nav({ asset: null })} comparing={url.compare.includes(open.id)}
+				oncompare={() => nav({ compare: toggleCompare(url.compare, open.id) })} />
+		{/key}
 	{:else if url.asset}
 		<p class="dim">that asset is not in the list.</p>
 	{/if}
@@ -219,13 +213,6 @@
 	summary { cursor: pointer; }
 	li { margin: 0.3rem 0; font-size: 0.85rem; }
 	li a, p a { color: var(--clr-text); }
-	dialog { width: min(640px, calc(100vw - 1rem)); max-height: calc(100dvh - 2rem); padding: 0; overflow-y: auto; overflow-wrap: anywhere;
-		color: var(--clr-text); background: var(--glass-bg-heavy); border: 1px solid var(--glass-border);
-		backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
-	dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
-	.sheet { padding: 1.25rem; }
-	.close { float: right; font-family: var(--font-ui); font-size: 0.68rem; color: var(--clr-text); }
-	.hero { max-width: 420px; margin-bottom: 0.75rem; }
-	h2 { font-size: 1.1rem; font-weight: 500; }
-	h3 { font-size: 0.9rem; font-weight: 500; margin-top: 1.25rem; }
+	h3 { font-size: 0.9rem; font-weight: 500; margin: 1rem 0 0.25rem; }
+	details p { font-size: 0.85rem; }
 </style>

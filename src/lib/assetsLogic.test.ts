@@ -1,3 +1,4 @@
+import { compareTable, toMarkdown, toCsv } from './assetsLogic';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { matchesAsset, sortAssets, facet, parseUrl, assetsHref, toggleCompare, NO_FILTER, type AssetRow } from './assetsLogic';
@@ -45,5 +46,19 @@ describe('published data', () => {
 		const prose = Object.values<Record<string, unknown>>(detail).flatMap((d) => [d.features, d.addedValue, d.nativeAlternative])
 			.concat(index.items.map((i: AssetRow) => i.summary));
 		expect(JSON.stringify(prose)).not.toMatch(/noxii|cosmic knights|shortlist/i);
+	});
+});
+
+describe('compare export', () => {
+	const a = { id: 'a', name: 'A|B', type: 'addon', store: null, summary: '=1+1', tags: [], cost: 'Free', licenseStatus: 'listed', rating: null, image: null, families: [] };
+	const t = compareTable([a], { a: { version: '1.0' } });
+	it('has one row per field with a value', () => {
+		expect(t[0]).toEqual(['', 'A|B']);
+		expect(t.map((r) => r[0])).toContain('version');
+		expect(t.map((r) => r[0])).not.toContain('store');
+	});
+	it('escapes table pipes and spreadsheet formulas', () => {
+		expect(toMarkdown(t)).toContain('A\\|B');
+		expect(toCsv(t)).toContain(`"'=1+1"`);
 	});
 });

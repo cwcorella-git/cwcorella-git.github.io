@@ -8,8 +8,11 @@ export interface AssetDetail {
 	url?: string; creator?: string; features?: string[]; evidence?: string[]; price?: string; license?: string;
 	commercialUse?: string; blender?: string; engine?: string; ratingCount?: string; lastUpdate?: string;
 	captured?: string; addedValue?: string; nativeAlternative?: string;
+	gameEmbedding?: string; sourceRedistribution?: string; modRedistribution?: string; modDistribution?: string;
+	supportPeriod?: string; supportTerm?: string; published?: string; updateCadence?: string; version?: string;
+	sales?: string; rig?: string; topology?: string; formats?: string;
 }
-export interface Family { id: string; title: string }
+export interface Family { id: string; title: string; blender?: string; notes?: string; sources?: string[] }
 export interface AssetIndex { families: Family[]; items: AssetRow[] }
 
 export const LICENSE_LABELS: Record<string, string> = {
@@ -74,3 +77,35 @@ export function toggleCompare(ids: string[], id: string): string[] {
 	if (ids.includes(id)) return ids.filter((x) => x !== id);
 	return ids.length >= MAX_COMPARE ? ids : [...ids, id];
 }
+
+export const FIELDS: [keyof AssetDetail, string][] = [
+	['creator', 'by'], ['price', 'price'], ['license', 'license'], ['commercialUse', 'commercial use'],
+	['gameEmbedding', 'ship in a game'], ['modRedistribution', 'include in mods'], ['sourceRedistribution', 'share source files'],
+	['modDistribution', 'licence notes'], ['blender', 'Blender'], ['engine', 'engine'], ['version', 'version'],
+	['formats', 'formats'], ['rig', 'rig'], ['topology', 'topology'], ['ratingCount', 'ratings'], ['sales', 'sales'],
+	['published', 'published'], ['lastUpdate', 'last update'], ['updateCadence', 'update cadence'],
+	['supportTerm', 'support'], ['supportPeriod', 'support period'], ['addedValue', 'added value'],
+	['nativeAlternative', 'built-in alternative'], ['captured', 'listing read on']
+];
+
+/** The comparison as a table: a header row of names, then one row per field any of them has. */
+export function compareTable(items: AssetRow[], details: Record<string, AssetDetail>): string[][] {
+	const rows: [string, (a: AssetRow) => unknown][] = [
+		['type', (a) => a.type], ['store', (a) => a.store], ['cost', (a) => a.cost],
+		['licence status', (a) => licenseLabel(a.licenseStatus)], ['rating', (a) => a.rating],
+		['summary', (a) => a.summary], ['tags', (a) => a.tags.join(', ')], ['link', (a) => details[a.id]?.url],
+		['features', (a) => details[a.id]?.features?.join('; ')],
+		...FIELDS.map(([k, label]): [string, (a: AssetRow) => unknown] => [label, (a) => details[a.id]?.[k]])
+	];
+	const body = rows.map(([label, pick]) => [label, ...items.map((a) => String(pick(a) ?? ''))]);
+	return [['', ...items.map((a) => a.name)], ...body.filter((r) => r.slice(1).some(Boolean))];
+}
+
+export const toMarkdown = (t: string[][]) => {
+	const line = (r: string[]) => `| ${r.map((c) => c.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')).join(' | ')} |`;
+	return [line(t[0]), line(t[0].map(() => '---')), ...t.slice(1).map(line)].join('\n') + '\n';
+};
+
+// a leading = + - @ is run as a formula by spreadsheets
+export const toCsv = (t: string[][]) =>
+	t.map((r) => r.map((c) => `"${(/^[=+\-@]/.test(c) ? `'${c}` : c).replace(/"/g, '""')}"`).join(',')).join('\r\n') + '\r\n';
