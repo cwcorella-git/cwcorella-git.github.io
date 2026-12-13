@@ -1,6 +1,7 @@
+import { generateKeys, importPrivate, importPublic, open, seal } from './journals/capsule';
 import { describe, it, expect } from 'vitest';
 // @ts-expect-error plain script module, no types
-import { selectAssets, costModel, wordingReason } from '../../scripts/lib/public-assets.mjs';
+import { selectPrivate, selectAssets, costModel, wordingReason } from '../../scripts/lib/public-assets.mjs';
 
 const record = {
 	id: 'a', name: 'Autumn Trees', type: 'Model / prop pack', url: 'https://x.org/a', marketplace: 'Gumroad',
@@ -53,5 +54,15 @@ describe('rights, support and family notes', () => {
 	});
 	it('keeps the factual sentences of a family note and no test plan', () => {
 		expect(out.index.families[0]).toEqual({ id: 'f', title: 'Packing', blender: 'Blender packs UV islands.', notes: 'Tool A packs faster.', sources: ['https://docs.blender.org/x'] });
+	});
+});
+
+describe('the sealed half', () => {
+	it('round-trips through a throwaway key', async () => {
+		const keys = await generateKeys();
+		const data = selectPrivate([record], [{ id: 'f', title: 'T', decision: 'try it' }], { f: 'a' });
+		const bytes = await seal(await importPublic(keys.spki), data);
+		expect(await open(await importPrivate(keys.pkcs8), bytes)).toEqual(data);
+		expect(data.families[0]).toEqual({ id: 'f', title: 'T', plan: 'try it', pick: 'a' });
 	});
 });

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { FIELDS, licenseLabel, type AssetDetail, type AssetRow } from '$lib/assetsLogic';
+	import { FIELDS, PRIVATE_FIELDS, privateText, licenseLabel, type AssetDetail, type AssetRow } from '$lib/assetsLogic';
+	import type { PrivateAsset } from '$lib/privateAssets';
 	import AssetImage from './AssetImage.svelte';
 
-	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide }: {
+	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide, mine }: {
 		asset: AssetRow; detail: AssetDetail | undefined; closeHref: string; comparing: boolean;
-		onclose: () => void; oncompare: () => void; onhide?: () => void;
+		onclose: () => void; oncompare: () => void; onhide?: () => void; mine?: PrivateAsset;
 	} = $props();
 
 	// showModal puts it in the top layer: the glass panel's backdrop-filter would otherwise trap position:fixed
@@ -30,6 +31,13 @@
 			{#if d?.url}<p><a href={d.url} target="_blank" rel="noopener noreferrer">open the listing ↗</a></p>{/if}
 			<button onclick={oncompare}>{comparing ? 'remove from compare' : 'add to compare'}</button>
 			{#if onhide}<button onclick={onhide}>hide</button>{/if}
+			{#if mine}
+				<dl class="mine">
+					{#each PRIVATE_FIELDS as [key, label] (key)}
+						{#if privateText(mine, key)}<div><dt>{label}</dt><dd>{privateText(mine, key)}</dd></div>{/if}
+					{/each}
+				</dl>
+			{/if}
 		</div>
 		{#if !d}
 			<p class="meta">loading details…</p>
@@ -74,6 +82,7 @@
 	@media (min-width: 900px) {
 		dialog { width: min(1240px, calc(100vw - 2rem)); }
 		.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-		dl { margin: 0; columns: 2; column-gap: 1.25rem; }
+		dl.col { margin: 0; columns: 2; column-gap: 1.25rem; }
+		.mine { margin-top: 0.75rem; }
 	}
 </style>

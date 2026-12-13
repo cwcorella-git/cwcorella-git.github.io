@@ -2,11 +2,12 @@
 	import { goto } from '$app/navigation';
 	import {
 		NO_FILTER, MAX_COMPARE, matchesAsset, sortAssets, facet, licenseLabel, assetsHref, toggleCompare,
-		FIELDS, compareTable, toMarkdown, toCsv,
+		FIELDS, PRIVATE_FIELDS, STATE_LABELS, privateText, sortByPriority, compareTable, toMarkdown, toCsv,
 		type AssetIndex, type AssetDetail, type AssetRow, type AssetsUrl
 	} from '$lib/assetsLogic';
 	import AssetImage from './AssetImage.svelte';
 	import AssetDetails from './AssetDetails.svelte';
+	import { openPrivate, type PrivateData } from '$lib/privateAssets';
 	import { adminState } from '$lib/admin/state.svelte';
 	import { toast } from '$lib/admin/toast.svelte';
 	import { loadHidden, saveHidden, withHidden } from '$lib/hiddenAssets';
@@ -17,7 +18,9 @@
 	let details = $state.raw<Record<string, AssetDetail> | null>(null);
 	let failed = $state(false);
 	let filter = $state({ ...NO_FILTER });
-	let sort = $state<'name' | 'rating'>('name');
+	let sort = $state<'name' | 'rating' | 'priority'>('name');
+	let project = $state('');
+	let mark = $state('');
 	const STEP = 60;
 	let limit = $state(STEP);
 
@@ -35,7 +38,7 @@
 	// details are only fetched once something needs them
 	let asked = false;
 	$effect(() => {
-		if (asked || !(url.asset || url.view === 'compare')) return;
+		if (asked || !(url.asset || url.view === 'compare' || url.view === 'plan')) return;
 		asked = true;
 		load<Record<string, AssetDetail>>('assets-detail.json').then((d) => (details = d));
 	});
@@ -64,7 +67,19 @@
 	let items = $derived((data?.items ?? []).filter((a) => !ruledOut.has(a.id)));
 	let hiddenItems = $derived((data?.items ?? []).filter((a) => ruledOut.has(a.id)));
 	let byId = $derived(new Map(items.map((a) => [a.id, a])));
-	let shown = $derived(sortAssets(items.filter((a) => matchesAsset(a, filter)), sort));
+	// only read when signed in; dropped again on sign-out
+	let priv = $state.raw<PrivateData | null>(null);
+	$effect(() => {
+		if (!adminState.active) { priv = null; project = ''; mark = ''; sort = 'name'; return; }
+		openPrivate((doc) => adminState.decryptContent(doc))
+			.then((p) => (priv = p))
+			.catch(() => toast.error('could not open your private asset notes'));
+	});
+	let mine = $derived(priv?.items ?? {});
+	let projects = $derived([...new Set(Object.values(mine).flatMap((p) => p.projects ?? []))].sort());
+	let matched = $derived(items.filter((a) => matchesAsset(a, filter)
+		&& (!project || mine[a.id]?.projects?.includes(project)) && (!mark || mine[a.id]?.state === mark)));
+	let shown = $derived(sort === 'priority' ? sortByPriority(matched, mine) : sortAssets(matched, sort));
 	let selects = $derived([
 		{ key: 'type' as const, label: 'any type', options: facet(items, (a) => a.type) },
 		{ key: 'store' as const, label: 'any store', options: facet(items, (a) => a.store) },
@@ -79,7 +94,7 @@
 	let open = $derived(url.asset ? byId.get(url.asset) : undefined);
 	let compared = $derived(url.compare.map((id) => byId.get(id)).filter((a): a is AssetRow => !!a));
 
-	$effect(() => { void [filter.query, filter.type, filter.store, filter.cost, filter.license, sort]; limit = STEP; });
+	$effect(() => { void [filter.query, filter.type, filter.store, filter.cost, filter.license, sort, project, mark]; limit = STEP; });
 
 	function more(node: HTMLElement) {
 		const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) limit += STEP; }, { rootMargin: '600px' });
@@ -95,7 +110,7 @@
 
 	function download(kind: 'md' | 'csv') {
 		if (!details) return;
-		const table = compareTable(compared, details);
+		const table = compareTable(compared, details, mine);
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(new Blob([kind === 'md' ? toMarkdown(table) : toCsv(table)], { type: kind === 'md' ? 'text/markdown' : 'text/csv' }));
 		a.download = `asset-comparison.${kind}`;
@@ -122,7 +137,18 @@
 		<select bind:value={sort} aria-label="sort by">
 			<option value="name">Name A–Z</option>
 			<option value="rating">Rating</option>
+			{#if priv}<option value="priority">Priority</option>{/if}
 		</select>
+		{#if priv}
+			<select bind:value={project} aria-label="project">
+				<option value="">any project</option>
+				{#each projects as p (p)}<option value={p}>{p}</option>{/each}
+			</select>
+			<select bind:value={mark} aria-label="state">
+				<option value="">any state</option>
+				{#each Object.entries(STATE_LABELS) as [value, label] (value)}<option {value}>{label}</option>{/each}
+			</select>
+		{/if}
 	</div>
 	<div class="views">
 		<a href={assetsHref(url, { view: 'list' })} class:on={url.view === 'list'} data-sveltekit-noscroll>all</a>
@@ -131,6 +157,7 @@
 			<a href={assetsHref(url, { view: 'compare' })} class:on={url.view === 'compare'} data-sveltekit-noscroll>compare {url.compare.length}/{MAX_COMPARE}</a>
 			<button onclick={() => nav({ compare: [], view: 'list' })}>clear</button>
 		{/if}
+		{#if priv}<a href={assetsHref(url, { view: 'plan' })} class:on={url.view === 'plan'} data-sveltekit-noscroll>plan</a>{/if}
 		{#if adminState.active && hiddenItems.length}
 			<a href={assetsHref(url, { view: 'hidden' })} class:on={url.view === 'hidden'} data-sveltekit-noscroll>hidden {hiddenItems.length}</a>
 		{/if}
@@ -157,6 +184,11 @@
 						{#each FIELDS as [key, label] (key)}
 							<dt>{label}</dt><dd>{details?.[a.id]?.[key] ?? '—'}</dd>
 						{/each}
+						{#if priv}
+							{#each PRIVATE_FIELDS as [key, label] (key)}
+								<dt>{label}</dt><dd>{privateText(mine[a.id], key) || '—'}</dd>
+							{/each}
+						{/if}
 					</dl>
 					<button onclick={() => nav({ compare: toggleCompare(url.compare, a.id) })}>remove</button>
 				</article>
@@ -172,6 +204,18 @@
 				<li class="dim">nothing is hidden.</li>
 			{/each}
 		</ul>
+	{:else if url.view === 'plan' && priv}
+		{#each priv.families as f (f.id)}
+			{@const a = f.pick ? byId.get(f.pick) : undefined}
+			<details>
+				<summary>{f.title} <span class="dim">{a?.name ?? 'no pick'}</span></summary>
+				{#if a}
+					<p><a href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a> <span class="dim">{a.cost} · {licenseLabel(a.licenseStatus)}</span></p>
+					{#if details?.[a.id]?.price}<p>{details[a.id].price}</p>{/if}
+				{/if}
+				{#if f.plan}<h3>test plan</h3><p>{f.plan}</p>{/if}
+			</details>
+		{/each}
 	{:else if url.view === 'families'}
 		<p class="dim">tools that overlap in what they do.</p>
 		{#each families as f (f.id)}
@@ -212,7 +256,7 @@
 
 	{#if open}
 		{#key open.id}
-			<AssetDetails asset={open} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
+			<AssetDetails asset={open} mine={priv ? mine[open.id] : undefined} detail={details?.[open.id]} closeHref={assetsHref(url, { asset: null })}
 				onhide={adminState.active ? () => { setHidden(open.id, true); nav({ asset: null }); } : undefined}
 				onclose={() => nav({ asset: null })} comparing={url.compare.includes(open.id)}
 				oncompare={() => nav({ compare: toggleCompare(url.compare, open.id) })} />

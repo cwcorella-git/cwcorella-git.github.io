@@ -1,0 +1,20 @@
+// The signed-in half of the game-assets tab. The export seals it to the journal
+// snapshot's public key; the private key opens with the content key.
+import type { EncryptedDoc } from '$lib/admin/crypto';
+import { VG_URL, importPrivate, open } from '$lib/journals/capsule';
+
+export const PRIVATE_URL = '/docs/private/assets.bin';
+
+export interface PrivateAsset { projects?: string[]; state?: string; priority?: number | string; notes?: string; review?: string; tested?: string }
+export interface PrivateFamily { id: string; title?: string; plan?: string; pick?: string }
+export interface PrivateData { items: Record<string, PrivateAsset>; families: PrivateFamily[] }
+
+export async function openPrivate(decrypt: (doc: EncryptedDoc) => Promise<string>): Promise<PrivateData> {
+	const bytes = async (url: string) => {
+		const res = await fetch(url, { cache: 'no-cache' });
+		if (!res.ok) throw new Error(`${url}: ${res.status}`);
+		return new Uint8Array(await res.arrayBuffer());
+	};
+	const doc = JSON.parse(new TextDecoder().decode(await bytes(`${VG_URL}/private.enc`)));
+	return open<PrivateData>(await importPrivate(await decrypt(doc)), await bytes(PRIVATE_URL));
+}

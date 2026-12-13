@@ -1,3 +1,4 @@
+import type { PrivateAsset } from './privateAssets';
 // Pure logic for the game-assets tab of /resources. Data: static/resources/assets-*.json.
 
 export interface AssetRow {
@@ -49,15 +50,32 @@ export function facet(items: AssetRow[], pick: (a: AssetRow) => string | null): 
 	return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+export const PRIVATE_FIELDS: [keyof PrivateAsset, string][] = [
+	['projects', 'project fit'], ['state', 'state'], ['priority', 'priority'], ['tested', 'features tested'],
+	['review', 'your review'], ['notes', 'notes']
+];
+export const STATE_LABELS: Record<string, string> = { review: 'Needs review', shortlist: 'Shortlisted', exclude: 'Excluded' };
+export function privateText(p: PrivateAsset | undefined, key: keyof PrivateAsset): string {
+	const v = p?.[key];
+	if (Array.isArray(v)) return v.join(', ');
+	return key === 'state' ? (STATE_LABELS[String(v)] ?? String(v ?? '')) : String(v ?? '');
+}
+
+/** Priority order as the desktop app had it: whole numbers first, everything else last, then name. */
+export function sortByPriority<T extends AssetRow>(items: T[], priv: Record<string, PrivateAsset>): T[] {
+	const rank = (a: T) => { const p = priv[a.id]?.priority; return Number.isInteger(p) ? (p as number) : 99; };
+	return [...items].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
 // ── the URL is the tab's state: /resources?tab=assets&view=…&asset=…&compare=a,b ──
 export const MAX_COMPARE = 4;
-export interface AssetsUrl { tab: 'links' | 'assets'; view: 'list' | 'families' | 'compare' | 'hidden'; asset: string | null; compare: string[] }
+export interface AssetsUrl { tab: 'links' | 'assets'; view: 'list' | 'families' | 'compare' | 'hidden' | 'plan'; asset: string | null; compare: string[] }
 
 export function parseUrl(params: URLSearchParams): AssetsUrl {
 	const view = params.get('view');
 	return {
 		tab: params.get('tab') === 'assets' ? 'assets' : 'links',
-		view: view === 'families' || view === 'compare' || view === 'hidden' ? view : 'list',
+		view: view === 'families' || view === 'compare' || view === 'hidden' || view === 'plan' ? view : 'list',
 		asset: params.get('asset'),
 		compare: [...new Set((params.get('compare') ?? '').split(',').filter(Boolean))].slice(0, MAX_COMPARE)
 	};
@@ -89,13 +107,14 @@ export const FIELDS: [keyof AssetDetail, string][] = [
 ];
 
 /** The comparison as a table: a header row of names, then one row per field any of them has. */
-export function compareTable(items: AssetRow[], details: Record<string, AssetDetail>): string[][] {
+export function compareTable(items: AssetRow[], details: Record<string, AssetDetail>, priv: Record<string, PrivateAsset> = {}): string[][] {
 	const rows: [string, (a: AssetRow) => unknown][] = [
 		['type', (a) => a.type], ['store', (a) => a.store], ['cost', (a) => a.cost],
 		['licence status', (a) => licenseLabel(a.licenseStatus)], ['rating', (a) => a.rating],
 		['summary', (a) => a.summary], ['tags', (a) => a.tags.join(', ')], ['link', (a) => details[a.id]?.url],
 		['features', (a) => details[a.id]?.features?.join('; ')],
-		...FIELDS.map(([k, label]): [string, (a: AssetRow) => unknown] => [label, (a) => details[a.id]?.[k]])
+		...FIELDS.map(([k, label]): [string, (a: AssetRow) => unknown] => [label, (a) => details[a.id]?.[k]]),
+		...PRIVATE_FIELDS.map(([k, label]): [string, (a: AssetRow) => unknown] => [label, (a) => privateText(priv[a.id], k)])
 	];
 	const body = rows.map(([label, pick]) => [label, ...items.map((a) => String(pick(a) ?? ''))]);
 	return [['', ...items.map((a) => a.name)], ...body.filter((r) => r.slice(1).some(Boolean))];

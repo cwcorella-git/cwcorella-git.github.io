@@ -127,3 +127,22 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 	index.sort((a, b) => a.name.localeCompare(b.name));
 	return { index: { families, items: index }, detail, withheld };
 }
+
+/** The operator's side of the catalogue. Only ever written sealed. */
+export function selectPrivate(records, groups, picks = {}) {
+	const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
+	const items = {};
+	for (const r of records) {
+		const p = clean({
+			projects: r.projects,
+			state: r.status,
+			priority: r.priority === 'None' ? null : r.priority,
+			notes: r.notes,
+			review: typeof r.review === 'string' ? r.review : null,
+			tested: r.featuresTested ? 'yes' : null
+		});
+		if (Object.keys(p).length) items[r.id] = p;
+	}
+	const families = groups.map((g) => clean({ id: g.id, title: g.title, plan: g.decision, pick: picks[g.id] }));
+	return { items, families };
+}
