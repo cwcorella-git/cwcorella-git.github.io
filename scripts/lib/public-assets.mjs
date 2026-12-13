@@ -12,7 +12,7 @@ const WORDING = [
 	['verdict', /\b(shortlist\w*|exclu(?:de[ds]?|sion)|candidates?|fit|fits|realism|art direction|mismatch|before purchase)\b/i],
 	['comparison note', /\b(compare (?:it |its |this )?(?:with|against|on|to)|compare its|outside[- ]list|comparison alternative|retained as|age alone)\b/i],
 	['first person', /\b(our|we|us)\b/i],
-	['how far it was checked', /\b(untested|unverified|not (?:yet )?(?:been )?(?:tested|inspected|verified|checked|installed|reviewed)|listing[- ]only)\b/i],
+	['how far it was checked', /\b(untested|unverified|not independently (?:verified|checked|tested)|research report|not (?:yet )?(?:been )?(?:tested|inspected|verified|checked|installed|reviewed)|listing[- ]only)\b/i],
 	['local copy', /(\/data\/|\/home\/|\bworkstation\b|\blocal (?:library|copy|demo)|\bgodot-demos\b|\bsaved-links\b|\bheld locally\b)/i]
 ];
 
@@ -33,6 +33,13 @@ export function costModel(record) {
 	if (free && paid) return 'Free and paid options';
 	return free ? 'Free' : paid ? 'Paid' : 'Unknown';
 }
+
+// Placeholders in the rights, support and detail fields say nothing about the product.
+const PLACEHOLDER = /^(unknown|unclear|not |see |verify|check |confirm|review )|\b(verify|check|review|confirm)\b.*\b(terms?|rights|permissions|listing)\b|independent validation|\b(not (fully |currently )?|no [^.;]*)(captured|shown|established|displayed|recorded)\b/i;
+const MORE = ['gameEmbedding', 'sourceRedistribution', 'modRedistribution', 'modDistribution', 'supportPeriod', 'supportTerm',
+	'published', 'updateCadence', 'version', 'sales', 'rig', 'topology', 'formats'];
+// Family notes mix facts with test suggestions, so they are filtered sentence by sentence.
+const SUGGESTION = /^(compare|test|verify|confirm|inspect|check|separately|on one|for [^,]+, (compare|test))\b|\b(compare (it|them)|should be (tested|compared|checked)|needs? (review|testing|verification)|verify)\b/i;
 
 const safeUrl = (u) => (typeof u === 'string' && !leakReason({ url: u }) ? u : null);
 
@@ -60,7 +67,29 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 	};
 	const list = (id, field, values) => (Array.isArray(values) ? values.map((v) => text(id, field, v)).filter(Boolean) : []);
 
-	const families = groups.map((g) => ({ id: g.id, title: text(g.id, 'title', g.title) })).filter((f) => f.id && f.title);
+	/** The publishable sentences of a longer note, or null. */
+	const prose = (id, field, value) => {
+		const keep = String(value ?? '').split(/(?<=[.!?])\s+(?=[A-Z0-9“"])/).filter((s) => {
+			if (!s.trim()) return false;
+			const why = SUGGESTION.test(s) ? 'test suggestion' : wordingReason(s);
+			if (why && !allow.has(`${id}:${field}`)) withheld.push({ id, field, why, text: s });
+			return !why || allow.has(`${id}:${field}`);
+		});
+		return keep.length ? keep.join(' ') : null;
+	};
+
+	const families = groups
+		.map((g) => {
+			const f = { id: g.id, title: text(g.id, 'title', g.title) };
+			const blender = prose(g.id, 'blender', g.blender);
+			const notes = prose(g.id, 'marketplace', g.marketplace);
+			const sources = [...new Set((g.sources ?? []).map((e) => safeUrl(typeof e === 'string' ? e : (e?.url ?? e?.source))).filter(Boolean))];
+			if (blender) f.blender = blender;
+			if (notes) f.notes = notes;
+			if (sources.length) f.sources = sources;
+			return f;
+		})
+		.filter((f) => f.id && f.title);
 	const familyIds = new Set(families.map((f) => f.id));
 
 	for (const r of records) {
@@ -87,6 +116,10 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 		};
 		for (const k of ['price', 'license', 'commercialUse', 'blender', 'engine', 'ratingCount', 'lastUpdate', 'captured', 'addedValue', 'nativeAlternative']) {
 			d[k] = text(id, k, r[k]);
+		}
+		for (const k of MORE) {
+			const v = Array.isArray(r[k]) ? r[k].join(', ') : r[k];
+			d[k] = PLACEHOLDER.test(String(v ?? '').trim()) ? null : text(id, k, v);
 		}
 		detail[id] = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length)));
 	}

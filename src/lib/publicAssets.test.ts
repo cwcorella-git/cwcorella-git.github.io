@@ -42,3 +42,16 @@ describe('helpers', () => {
 	});
 	it('does not trip on ordinary words', () => expect(wordingReason('Outfit and profit tools for users')).toBeNull());
 });
+
+describe('rights, support and family notes', () => {
+	const r = { ...record, rig: 'Not applicable', supportPeriod: 'Not checked in this capture; verify listing.', gameEmbedding: 'Verify package terms before embedding', version: '1.0', formats: ['FBX', 'glTF'] };
+	const fam = [{ id: 'f', title: 'Packing', blender: 'Blender packs UV islands.', marketplace: 'Tool A packs faster. Compare it with native packing.', decision: 'Test both on noxii.', sources: [{ name: 'manual', url: 'https://docs.blender.org/x' }] }];
+	const out = selectAssets([r], fam);
+	it('drops placeholders and keeps real values', () => {
+		expect(out.detail.a).toMatchObject({ version: '1.0', formats: 'FBX, glTF' });
+		for (const k of ['rig', 'supportPeriod', 'gameEmbedding']) expect(out.detail.a[k]).toBeUndefined();
+	});
+	it('keeps the factual sentences of a family note and no test plan', () => {
+		expect(out.index.families[0]).toEqual({ id: 'f', title: 'Packing', blender: 'Blender packs UV islands.', notes: 'Tool A packs faster.', sources: ['https://docs.blender.org/x'] });
+	});
+});
