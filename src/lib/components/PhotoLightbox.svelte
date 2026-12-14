@@ -4,7 +4,7 @@
 	import type { PhotoState } from '$lib/photos/photoState.svelte';
 	import type { Collection } from '$lib/photos/collections';
 	import { describeDate, formatBytes, SOURCE_LABEL, suggestEditTags, completeEditTag, type PhotoEntry } from '$lib/photos/photosLogic';
-	import { formFromEntry, payloadFromForm, type EditForm } from '$lib/photos/containerLogic';
+	import { formFromEntry, payloadFromForm, isVideoName, type EditForm } from '$lib/photos/containerLogic';
 	import { describeContainerError } from '$lib/photos/containerApi';
 	import { ApiError } from '$lib/library/api';
 	import { previewPromote, promotePhoto, type Preview, type Step } from '$lib/photos/promote';
@@ -21,6 +21,9 @@
 	const openIndex = $derived(openId ? flat.findIndex((e) => e.id === openId) : -1);
 	const current = $derived<PhotoEntry | null>(openIndex >= 0 ? flat[openIndex] : null);
 	const editable = $derived(current?.source === 'container');
+	const video = $derived(!!current && isVideoName(current.orig.name));
+	let videoUrl = $state('');
+	let videoFailed = $state(false);
 
 	let fullUrl = $state('');
 	let fullState = $state<'idle' | 'loading' | 'error'>('idle');
@@ -36,9 +39,15 @@
 		fullUrl = ''; thumbUrl = '';
 		editing = false; confirming = false; formError = '';
 		promoteOpen = false; promoteError = '';
+		videoUrl = ''; videoFailed = false;
 		if (!e) { fullState = 'idle'; return; }
 		if (coll.kind === 'audio') { fullState = 'idle'; return; } // sound has no picture to fetch
 		photoState.thumb(e.id, e.source ?? 'capsule').then((u) => { if (current?.id === e.id) thumbUrl = u; }).catch(() => {});
+		if (isVideoName(e.orig.name) && e.source === 'container') {
+			fullState = 'idle';
+			photoState.stream(e.id).then((u) => { if (current?.id === e.id) videoUrl = u; }).catch((err) => { if (current?.id === e.id) { fullState = 'error'; fullError = errText(err); } });
+			return;
+		}
 		fullState = 'loading'; fullError = '';
 		const mine = (ctl = new AbortController());
 		photoState.display(e, mine.signal).then(
@@ -54,7 +63,7 @@
 	}
 	function onKey(ev: KeyboardEvent) {
 		if (!openId) return;
-		const typing = ev.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName);
+		const typing = ev.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(ev.target.tagName);
 		if (ev.key === 'Escape') { if (editing) editing = false; else openId = null; }
 		else if (!typing && ev.key === 'ArrowRight') step(1);
 		else if (!typing && ev.key === 'ArrowLeft') step(-1);
@@ -64,6 +73,12 @@
 	async function downloadOriginal(e: PhotoEntry) {
 		downloading = true;
 		try {
+			if (isVideoName(e.orig.name) && e.source === 'container') {
+				// gigabytes: let the browser save it straight from the service
+				const a = document.createElement('a');
+				a.href = await photoState.stream(e.id, true); a.click();
+				return;
+			}
 			const bytes = await photoState.original(e);
 			const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
 			const a = document.createElement('a');
@@ -172,11 +187,15 @@
 		</div>
 		<div class="lb-body">
 			{#if coll.kind === 'image'}<div class="lb-img">
-				{#if fullUrl}
+				{#if videoUrl && !videoFailed}
+					<!-- svelte-ignore a11y_media_has_caption -->
+					<video src={videoUrl} poster={thumbUrl} controls playsinline preload="metadata" onerror={() => (videoFailed = true)}></video>
+				{:else if fullUrl}
 					<img src={fullUrl} alt={title(current)} />
 				{:else if thumbUrl}
 					<img src={thumbUrl} alt={title(current)} class="blur" />
 				{/if}
+				{#if videoFailed}<p class="lb-note err">this browser cannot play this video; download the original instead</p>{/if}
 				{#if fullState === 'loading'}<p class="lb-note">loading full copy…</p>{/if}
 				{#if fullState === 'error'}<p class="lb-note err">full copy unavailable: {fullError}</p>{/if}
 			</div>{/if}
@@ -255,7 +274,7 @@
 					{/if}
 					<div class="btns">
 						{#if editable}<button class="btn" onclick={() => startEdit(current)}>edit details</button>{/if}
-						{#if coll.kind === 'image' && editable && !current.ar && !promoteOpen}<button class="btn" onclick={() => openPromote(current)}>promote to arweave</button>{/if}
+						{#if coll.kind === 'image' && !video && editable && !current.ar && !promoteOpen}<button class="btn" onclick={() => openPromote(current)}>promote to arweave</button>{/if}
 						<button class="btn" onclick={() => downloadOriginal(current)} disabled={downloading}>{downloading ? 'fetching original…' : 'download original'}</button>
 						{#if editable}
 							{#if confirming}
@@ -281,7 +300,7 @@
 	.lb-btn:disabled { opacity: 0.3; cursor: default; }
 	.lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
 	.lb-img { flex: 0 0 auto; min-height: 45vh; display: grid; place-items: center; padding: 0 0.5rem; position: relative; }
-	.lb-img img { max-width: 100%; max-height: 70vh; object-fit: contain; }
+	.lb-img img, .lb-img video { max-width: 100%; max-height: 70vh; object-fit: contain; }
 	.lb-img img.blur { filter: blur(2px); opacity: 0.85; }
 	.lb-note { position: absolute; bottom: 0.3rem; font-size: 0.64rem; letter-spacing: 0.08em; opacity: 0.7; margin: 0; }
 	.lb-note.err { color: #f0a0a0; opacity: 1; max-width: 90%; text-align: center; }
@@ -317,7 +336,7 @@
 	@media (min-width: 900px) {
 		.lb-body { flex-direction: row; overflow: hidden; }
 		.lb-img { flex: 1 1 62%; min-height: 0; }
-		.lb-img img { max-height: calc(100vh - 5rem); }
+		.lb-img img, .lb-img video { max-height: calc(100vh - 5rem); }
 		.lb-info { flex: 0 0 min(30rem, 38%); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; }
 	}
 </style>

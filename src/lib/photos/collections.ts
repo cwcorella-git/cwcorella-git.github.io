@@ -21,7 +21,7 @@ export interface Collection {
 
 export const PHOTOS: Collection = {
 	id: 'photos', kind: 'image', label: 'photos', one: 'photo', many: 'photos',
-	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: ['hidden', 'personal', 'selfie', 'nsfw']
+	api: '/photos', dir: '/docs/private/photos', repoDir: 'static/docs/private/photos', hiddenByDefault: ['hidden', 'personal', 'selfie', 'nsfw', 'motion']
 };
 export const MEMES: Collection = {
 	id: 'memes', kind: 'image', label: 'memes', one: 'meme', many: 'memes',

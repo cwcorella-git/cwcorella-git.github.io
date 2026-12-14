@@ -59,15 +59,22 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 // ── drops ──
 export const MAX_UPLOAD_BYTES = 400 * 1024 * 1024; // keep equal to MAX_BYTES in library-api photos.py
 const EXT = new Set(['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'tif', 'tiff', 'gif', 'dng', 'cr2', 'cr3', 'nef', 'arw', 'orf', 'rw2']);
-export const ACCEPT = [...EXT].map((e) => '.' + e).join(',') + ',image/*';
+// keep equal to VIDEO_EXT / MAX_VIDEO_BYTES in library-api photos.py. `.mp` is the Pixel motion-photo clip.
+const VIDEO_EXT = new Set(['mp4', 'mov', 'm4v', 'mp', '3gp', 'webm', 'mkv', 'avi', 'wmv']);
+export const MAX_VIDEO_BYTES = 4 * 1024 ** 3;
+const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '');
+export const isVideoName = (name: string): boolean => VIDEO_EXT.has(extOf(name));
+export const ACCEPT = [...EXT, ...VIDEO_EXT].map((e) => '.' + e).join(',') + ',image/*,video/*';
 const AUDIO_EXT = new Set(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']); // keep equal to AUDIO_EXT in library-api photos.py
 export const ACCEPT_AUDIO = [...AUDIO_EXT].map((e) => '.' + e).join(',') + ',audio/*';
 export const acceptFor = (kind: 'image' | 'audio'): string => (kind === 'audio' ? ACCEPT_AUDIO : ACCEPT);
 
 export function rejectReason(f: { name: string; size: number }, kind: 'image' | 'audio' = 'image'): string | null {
-	const e = f.name.includes('.') ? f.name.split('.').pop()!.toLowerCase() : '';
-	if (!(kind === 'audio' ? AUDIO_EXT : EXT).has(e)) return kind === 'audio' ? 'not a supported audio type' : 'not a supported photo type';
+	const e = extOf(f.name);
+	const video = kind === 'image' && VIDEO_EXT.has(e);
+	if (!video && !(kind === 'audio' ? AUDIO_EXT : EXT).has(e)) return kind === 'audio' ? 'not a supported audio type' : 'not a supported photo or video type';
 	if (f.size === 0) return 'empty file';
+	if (video) return f.size > MAX_VIDEO_BYTES ? 'over 4 GB' : null;
 	if (f.size > MAX_UPLOAD_BYTES) return 'over 400 MB';
 	return null;
 }

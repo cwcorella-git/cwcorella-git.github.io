@@ -200,6 +200,11 @@ export function makePhotoState(coll: Collection) {
 			return URL.createObjectURL(new Blob([img as BlobPart], { type: 'image/webp' }));
 		},
 
+		/** A streaming link to the original (container only); `download` asks the browser to save it. */
+		async stream(id: string, download = false): Promise<string> {
+			return (await api.streamUrl(id)) + (download ? '&download=1' : '');
+		},
+
 		/** The original, byte-for-byte, checked against its recorded SHA-256. */
 		async original(e: PhotoEntry): Promise<Uint8Array> {
 			let bytes: Uint8Array;

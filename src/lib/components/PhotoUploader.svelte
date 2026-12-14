@@ -54,7 +54,7 @@
 		<p class="main">uploads unavailable</p>
 		<p class="sub">{disabledReason}</p>
 	{:else}
-		<p class="main">drop {coll.many} or a whole folder here</p>
+		<p class="main">drop {coll.many}{coll.kind === 'image' ? ', videos' : ''} or a whole folder here</p>
 		<p class="sub">or tap to choose · full quality, stored in your private container, not the site</p>
 	{/if}
 	<input bind:this={input} type="file" multiple accept={acceptFor(coll.kind)} onchange={chosen} hidden />

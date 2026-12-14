@@ -6,6 +6,7 @@
 	import type { PhotoState } from '$lib/photos/photoState.svelte';
 	import type { Collection } from '$lib/photos/collections';
 	import PhotoThumb from '$lib/components/PhotoThumb.svelte';
+	import { isVideoName } from '$lib/photos/containerLogic';
 	import PhotoUploader from '$lib/components/PhotoUploader.svelte';
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
 	import { resyncCapsule } from '$lib/photos/resync';
@@ -364,6 +365,7 @@
 											aria-pressed={selecting ? selectedSet.has(e.id) : undefined} aria-label={title(e) + ', ' + describeDate(e)}
 											onclick={(ev) => (selecting ? toggleSelect(e.id, ev.shiftKey) : (openId = e.id))}>
 											<PhotoThumb {photoState} id={e.id} source={e.source ?? 'capsule'} alt={title(e)} />
+											{#if isVideoName(e.orig.name)}<span class="vid" aria-hidden="true">▶{e.durationSec ? ' ' + stamp(e.durationSec) : ''}</span>{/if}
 											{#if e.favorite}<span class="fav" aria-hidden="true">★</span>{/if}
 											{#if e.ar}<span class="seal" title="sealed to Arweave" aria-hidden="true">◆</span>{/if}
 										</button>
@@ -461,6 +463,7 @@
 	.ts { font-size: 0.7rem; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.td { font-size: 0.72rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; }
+	.vid { position: absolute; left: 4px; bottom: 4px; padding: 0.05rem 0.3rem; border-radius: 2px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 0.62rem; }
 	.cell { position: relative; padding: 0; border: 0; background: none; cursor: pointer; display: block; }
 	.cell:disabled { opacity: 0.35; cursor: default; }
 	.cell.picked { outline: 3px solid var(--clr-text); outline-offset: -3px; }

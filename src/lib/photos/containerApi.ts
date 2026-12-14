@@ -35,6 +35,9 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
 	return check(res);
 }
 
+// Under Cloudflare's 100 MB request limit, small enough that a dropped phone connection loses little.
+export const CHUNK_BYTES = 32 * 1024 * 1024;
+
 const json = (body: unknown): RequestInit => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** A sentence the page can show, for each way this can fail. */
@@ -79,7 +82,7 @@ export function makeContainerApi(coll: Collection = PHOTOS) {
 	async uploadSealed(id: string, kind: 'original' | 'display', bytes: Uint8Array): Promise<{ id: string; reused: boolean }> {
 		return (await call(`${P}/${id}/arweave/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes as BodyInit })).json();
 	},
-	/** A short-lived link the <audio> element can stream from (it cannot send the token). Sound collections only. */
+	/** A signed link an <audio> or <video> element can stream from (it cannot send the token). */
 	async streamUrl(id: string): Promise<string> {
 		return base() + (await (await call(`${P}/${id}/stream-url`, { method: 'POST' })).json()).url;
 	},
@@ -92,14 +95,26 @@ export function makeContainerApi(coll: Collection = PHOTOS) {
 	async arweaveStatus(): Promise<{ configured: boolean; address?: string; balanceWinc?: string }> {
 		return (await call('/arweave/status')).json();
 	},
-	/** Raw body upload with progress. XHR, because fetch cannot report upload progress. */
-	upload(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<{ photo: RawPhoto; duplicate: boolean }> {
+	/** Small files go as one request; large ones in pieces that resume if the same file is chosen again. */
+	async upload(file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<{ photo: RawPhoto; duplicate: boolean }> {
+		const qs = new URLSearchParams({ name: file.name, mtime: String(file.lastModified) });
+		if (file.size <= CHUNK_BYTES) return send('POST', `${P}?${qs}`, file, onProgress, signal);
+		qs.set('size', String(file.size));
+		const { uploadId, offset } = await (await call(`${P}/uploads?${qs}`, { method: 'POST', signal })).json();
+		for (let at = offset as number; at < file.size; at += CHUNK_BYTES) {
+			const piece = file.slice(at, at + CHUNK_BYTES);
+			await send('PUT', `${P}/uploads/${uploadId}?offset=${at}`, piece, (f) => onProgress((at + f * piece.size) / file.size), signal);
+		}
+		return (await call(`${P}/uploads/${uploadId}/finish?${qs}`, { method: 'POST', signal })).json();
+	}
+};
+	/** Raw body with progress. XHR, because fetch cannot report upload progress. */
+	function send(method: string, path: string, body: Blob, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<any> {
 		return new Promise((resolve, reject) => {
 			let headers: Record<string, string>;
 			try { headers = auth(); } catch (e) { reject(e); return; }
 			const xhr = new XMLHttpRequest();
-			const qs = new URLSearchParams({ name: file.name, mtime: String(file.lastModified) });
-			xhr.open('POST', `${base()}${P}?${qs}`);
+			xhr.open(method, base() + path);
 			for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
 			xhr.setRequestHeader('Content-Type', 'application/octet-stream');
 			xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(ev.loaded / ev.total); };
@@ -115,10 +130,9 @@ export function makeContainerApi(coll: Collection = PHOTOS) {
 				try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new ApiError(xhr.status, 'unreadable reply')); }
 			};
 			signal?.addEventListener('abort', () => xhr.abort());
-			xhr.send(file);
+			xhr.send(body);
 		});
 	}
-};
 	return containerApi;
 }
 

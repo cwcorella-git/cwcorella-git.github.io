@@ -83,3 +83,12 @@ describe('bulk retag', () => {
 		expect(retagBody(r, ['lake'], ['Lake'], ['selfie'])).toBeNull();
 	});
 });
+
+describe('video files', () => {
+	it('are accepted in picture containers up to 4 GB, and not as music', () => {
+		const big = { name: 'IMG_0088.MOV', size: 1.2e9 };
+		expect(acceptFiles([big, { name: 'PXL_1.MP', size: 3e6 }]).ok).toHaveLength(2);
+		expect(acceptFiles([{ name: 'a.mp4', size: 5 * 1024 ** 3 }]).rejected[0].reason).toBe('over 4 GB');
+		expect(acceptFiles([big], 'audio').ok).toHaveLength(0);
+	});
+});
