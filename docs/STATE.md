@@ -137,3 +137,9 @@ Imported 917 books into library-api `edits.db` (264 attached, 653 stubs, 1,878 l
 ## Thoughts (2026-11-28)
 
 Rocks in the garden (sky) and any non-interactive click (ink) open a box; admin only. Notes are one encrypted file, `static/docs/private/thoughts.enc`, written through the write queue (`domain: 'thoughts'`). They float back as a Poisson process with a saturating rate, `lambda(n) = LAMBDA_MAX*n/(n+K)` (`src/lib/thoughts/thoughtLogic.ts`): hours apart at n=1, never faster than one per 20 min. Home panel starts minimised (`cwc-home-open`). Plant mouse force cut (radius 90→55, push 90→22). Not yet checked in a real browser.
+
+## 2026-12-14: phone sign-in, first step
+
+- Holding the home page footer (~0.7s, then release) opens the admin login (`src/lib/admin/longPress.ts`).
+- `/passkey-test` checks WebAuthn PRF with a throwaway passkey. Passes in emulated Chrome; **not yet run on the operator's iPhone**.
+- Next, if it passes there: passkey-wrapped content key + PAT. Delete the test page then.

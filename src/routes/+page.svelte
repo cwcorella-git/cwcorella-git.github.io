@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { longPress } from '$lib/admin/longPress';
 	import homeContent from '$lib/content/home.json';
 	import HomeEditor from '$lib/components/HomeEditor.svelte';
 	import { homeState, adminState, writeQueue } from '$lib/admin/state.svelte';
@@ -58,7 +59,8 @@
 		{/if}
 	</main>
 
-	<footer>
+	<!-- Hold here to open the admin login: phones cannot type the backtick sequence. -->
+	<footer use:longPress={() => window.dispatchEvent(new CustomEvent('cwc:admin'))}>
 		<a data-glass href="https://github.com/cwcorella-git" target="_blank" rel="noopener noreferrer">github</a>
 	</footer>
 </div>
@@ -161,6 +163,9 @@
 	.edit-btn:hover { color: var(--clr-text); border-color: rgba(var(--ui-rgb), 0.40); }
 
 	footer {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
 		position: relative;
 		z-index: 1;
 		padding: 2rem;

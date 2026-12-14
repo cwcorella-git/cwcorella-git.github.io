@@ -49,6 +49,13 @@
 		}
 	}
 
+	onMount(() => {
+		// Sent by the home footer's press-and-hold.
+		const openLogin = () => drawerRef.trigger();
+		window.addEventListener('cwc:admin', openLogin);
+		return () => window.removeEventListener('cwc:admin', openLogin);
+	});
+
 	onMount(async () => {
 		themeState.restoreFromStorage();
 		await adminState.restoreFromSession();
