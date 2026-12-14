@@ -11,7 +11,7 @@ at full quality, and wanted cold storage to cover the containers.
 | 4 | Import the laptop's videos, mark the source files | **done** — `library-api` `scripts/import_videos.py` |
 | 5 | all / photos / videos switch; ignore the 1904 date | **done, deployed** — `93b5fa0` |
 | 6 | Move originals to the HDD | **parked** by the operator — `godot-stream` `docs/media-storage-tiering-plan.md` (`17447cf`) |
-| 7 | Rebuild the two truncated videos with `untrunc` | **proposed** — offered, not answered |
+| 7 | Rebuild the two truncated videos and upload the copies | **done** — `bc50158` (record only; no code) |
 | 8 | Mobile playback, this site and VG | **proposed** — the operator deferred it |
 | 9 | Show embedded video times in local time (they can read as UTC) | **proposed** |
 
@@ -58,15 +58,6 @@ dates them. No stored data changed.
 - `/data/library-api` carries its own local commit (`c114968`), others' uncommitted files, and my change
   cherry-picked as `f1330bb`. It is behind GitHub. Do not `git pull` it blindly.
 
-## Resume here
-
-Nothing is half-edited, and nothing of this session is running. Next is the operator's test of `/photos`; then
-row 7 only if asked. Site pushes need the `gh` helper (the SSH deploy key is refused):
-`git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/cwcorella-git/cwcorella-git.github.io.git HEAD:main`.
-From the 12-13 session, not checked today: the `transcript-paragraphs` user unit and its follow-up steps.
-
-CLOSABLE: all requested work is shipped or parked with a note.
-
 ## Later: the two truncated videos were rebuilt
 
 Both had lost their index (no `moov`). Recovered H.264 frames from the length-prefixed `mdat` using a healthy clip from
@@ -79,3 +70,13 @@ the same camera as template, and the AAC audio from the bytes between frames. On
 Frame timing is evenly spaced, not the original. Both are uploaded to `/photos` and sit in the laptop's `Videos/added/`.
 The broken originals were left in place, in the container and on the laptop. Not watched through or listened to.
 The recovery scripts were temporary and are deleted.
+
+## Resume here
+
+Nothing is half-edited or running, and no row is waiting to be picked up. Next is the operator watching the two
+repaired videos and testing `/photos`; rows 8 and 9 only if asked. The videos, repaired ones included, are on no cold
+drive yet. Site pushes need the `gh` helper (the SSH deploy key is refused):
+`git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/cwcorella-git/cwcorella-git.github.io.git HEAD:main`.
+From the 12-13 session, not checked today: the `transcript-paragraphs` user unit and its follow-up steps.
+
+CLOSABLE: both truncated videos are rebuilt and uploaded; everything else is shipped or parked with a note.
