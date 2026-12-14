@@ -29,6 +29,31 @@
 	const commitHash = (import.meta.env['VITE_COMMIT_HASH'] as string | undefined)?.slice(0, 7) ?? '';
 
 	let drawerRef: AdminDrawer;
+	// The links collapse into a menu whenever they do not fit, whatever their number.
+	let navSlot = $state<HTMLElement>();
+	let navRow = $state<HTMLElement>();
+	let navCollapsed = $state(false);
+	let navMenuOpen = $state(false);
+
+	$effect(() => {
+		if (!navSlot || !navRow) return;
+		const slot = navSlot;
+		const row = navRow;
+		const measure = () => {
+			navCollapsed = row.scrollWidth > slot.clientWidth + 1;
+			if (!navCollapsed) navMenuOpen = false;
+		};
+		const resize = new ResizeObserver(measure);
+		resize.observe(slot);
+		resize.observe(row);
+		const edits = new MutationObserver(measure);
+		edits.observe(row, { childList: true, subtree: true, characterData: true });
+		document.fonts.ready.then(measure);
+		return () => {
+			resize.disconnect();
+			edits.disconnect();
+		};
+	});
 	let buffer = '';
 	let logoutConfirmOpen = $state(false);
 
@@ -73,7 +98,12 @@
 	<link rel="icon" type="image/svg+xml" href={favicon} />
 </svelte:head>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window
+	onkeydown={handleKeydown}
+	onclick={(e) => {
+		if (navMenuOpen && !navSlot?.contains(e.target as Node)) navMenuOpen = false;
+	}}
+/>
 
 <Sky />
 <!-- ink is the VG-fidelity palette (rulings R8): nothing behind its panels. -->
@@ -93,9 +123,25 @@
 
 <nav data-glass>
 	<div class="nav-items">
-		{#each navLinks as item (item.id)}
-			<a href={item.href} class:active={$page.url.pathname === item.href}>{item.label}</a>
-		{/each}
+		<div class="nav-slot" bind:this={navSlot}>
+			<div class="nav-links" class:collapsed={navCollapsed} bind:this={navRow}>
+				{#each navLinks as item (item.id)}
+					<a href={item.href} class:active={$page.url.pathname === item.href}>{item.label}</a>
+				{/each}
+			</div>
+			{#if navCollapsed}
+				<button class="nav-toggle" aria-expanded={navMenuOpen} onclick={() => (navMenuOpen = !navMenuOpen)}>
+					{navLinks.find((i) => i.href === $page.url.pathname)?.label ?? 'menu'} ▾
+				</button>
+				{#if navMenuOpen}
+					<div class="nav-menu">
+						{#each navLinks as item (item.id)}
+							<a href={item.href} class:active={$page.url.pathname === item.href} onclick={() => (navMenuOpen = false)}>{item.label}</a>
+						{/each}
+					</div>
+				{/if}
+			{/if}
+		</div>
 		<AdminToolbar onLogoutRequest={() => logoutConfirmOpen = true} alwaysShowTheme />
 	</div>
 </nav>
@@ -265,8 +311,50 @@
 		gap: 2rem;
 		align-items: center;
 		flex: 1;
+		min-width: 0;
 		transition: opacity 0.4s;
 	}
+	.nav-slot { flex: 1; min-width: 0; position: relative; }
+	.nav-links {
+		display: flex;
+		gap: 2rem;
+		align-items: center;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	.nav-links a { flex-shrink: 0; }
+	/* kept in layout so it can still be measured */
+	.nav-links.collapsed { visibility: hidden; height: 0; }
+	.nav-toggle {
+		background: none;
+		border: 1px solid var(--glass-border);
+		color: var(--clr-text);
+		font-family: var(--font-ui);
+		font-size: 0.82rem;
+		padding: 0.3rem 0.7rem;
+		min-height: 36px;
+		cursor: pointer;
+	}
+	.nav-menu {
+		position: absolute;
+		top: calc(100% + 0.5rem);
+		left: 0;
+		min-width: 11rem;
+		max-height: 75vh;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		background: var(--glass-bg-dark);
+		border: 1px solid var(--glass-border-dark);
+		backdrop-filter: var(--glass-blur-heavy);
+		-webkit-backdrop-filter: var(--glass-blur-heavy);
+	}
+	.nav-menu a {
+		color: var(--clr-dark-text);
+		padding: 0.75rem 1rem;
+		opacity: 0.8;
+	}
+	.nav-menu a.active { opacity: 1; background: rgba(var(--dark-panel-rgb), 0.12); }
 	nav a {
 		font-size: 0.82rem;
 		color: var(--clr-text);
@@ -341,6 +429,6 @@
 
 	@media (max-width: 480px) {
 		nav { padding: 0.85rem 1rem; }
-		.nav-items { gap: 1.25rem; }
+		.nav-items { gap: 0.6rem; }
 	}
 </style>
