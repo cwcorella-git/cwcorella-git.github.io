@@ -3,12 +3,36 @@
 	import { importRawKey } from '$lib/admin/crypto';
 	import { toast } from '$lib/admin/toast.svelte';
 	import { isUnlockDay } from '$lib/admin/tlock';
+	import * as passkey from '$lib/admin/passkey';
 
 	let open = $state(false);
 	let contentKey = $state('');
 	let keyMode = $state<KeyMode>('passphrase');
 	let formError = $state('');
 	let loading = $state(false);
+
+	// Loaded when the drawer opens, so the button's tap can go straight to the passkey.
+	let passkeys = $state<passkey.PasskeyEntry[]>([]);
+
+	async function unlockWithPasskey() {
+		formError = '';
+		loading = true;
+		try {
+			const got = await passkey.usePasskey(passkeys.map((e) => e.id));
+			const entry = passkeys.find((e) => e.id === got.id);
+			if (!entry) throw new Error('That passkey has nothing saved here.');
+			const secrets = await passkey.open(got.prf, entry);
+			// tokens first: pages start loading the moment admin goes active
+			if (secrets.pat) adminState.updatePAT(secrets.pat);
+			if (secrets.libraryToken) adminState.updateLibraryToken(secrets.libraryToken);
+			await adminState.activate(secrets.key, secrets.mode);
+			open = false;
+		} catch (e) {
+			formError = e instanceof Error ? e.message : 'Passkey sign-in failed.';
+		} finally {
+			loading = false;
+		}
+	}
 
 	export function trigger() {
 		if (adminState.active) return;
@@ -20,6 +44,7 @@
 		contentKey = '';
 		keyMode = 'passphrase';
 		formError = '';
+		passkey.deployedEntries().then((e) => (passkeys = e));
 	}
 
 	function switchMode(mode: KeyMode) {
@@ -84,6 +109,11 @@
 			<span class="drawer-title">admin</span>
 			<button class="close-btn" onclick={close} aria-label="Close">×</button>
 		</div>
+		{#if passkeys.length}
+			<button type="button" class="submit-btn passkey-btn" onclick={unlockWithPasskey} disabled={loading}>
+				unlock with passkey
+			</button>
+		{/if}
 		<form onsubmit={submit}>
 			<div class="key-field">
 				<div class="key-header">
@@ -252,5 +282,6 @@
 		align-self: flex-end;
 	}
 	.submit-btn:hover:not(:disabled) { background: rgba(var(--dark-panel-rgb), 0.14); }
+	.passkey-btn { width: 100%; min-height: 44px; margin-bottom: 1.2rem; }
 	.submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

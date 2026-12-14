@@ -141,5 +141,6 @@ Rocks in the garden (sky) and any non-interactive click (ink) open a box; admin 
 ## 2026-12-14: phone sign-in, first step
 
 - Holding the home page footer (~0.7s, then release) opens the admin login (`src/lib/admin/longPress.ts`).
-- `/passkey-test` checks WebAuthn PRF with a throwaway passkey. Passes in emulated Chrome; **not yet run on the operator's iPhone**.
-- Next, if it passes there: passkey-wrapped content key + PAT. Delete the test page then.
+- PRF passed on the operator's iPhone 2026-12-14; the test page is removed.
+- Passkey sign-in: Settings > passkey sign-in saves content key, PAT and library token, encrypted under the passkey's PRF output, to the public `static/passkey.json`; the login dialog then offers "unlock with passkey" (`src/lib/admin/passkey.ts`). Verified in emulated Chrome; **not yet used for real**. After a PAT or key change, press "update saved keys".
+- Nav links collapse into a menu when they do not fit.

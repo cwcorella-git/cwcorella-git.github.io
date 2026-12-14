@@ -5,6 +5,7 @@
 	import { importRawKey } from '$lib/admin/crypto';
 	import { sealContentKey } from '$lib/admin/tlock';
 	import { toast } from '$lib/admin/toast.svelte';
+	import PasskeySave from './PasskeySave.svelte';
 	import { glassTune, setGlass, resetGlass, glassJson, type GlassTune } from '$lib/admin/glassTune.svelte';
 
 	let glassPublishing = $state(false);
@@ -196,6 +197,10 @@
 		{#if keyError}<p class="field-error">{keyError}</p>{/if}
 	</section>
 
+	<section class="section">
+		<PasskeySave />
+	</section>
+
 	<!-- Time capsule -->
 	<section class="section">
 		<p class="section-label">time capsule</p>
@@ -249,6 +254,8 @@
 <style>
 	.panel {
 		position: absolute;
+		max-height: calc(100dvh - 5rem);
+		overflow-y: auto;
 		top: calc(100% + 0.6rem);
 		right: 0;
 		z-index: 100;
