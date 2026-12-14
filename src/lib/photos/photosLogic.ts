@@ -26,6 +26,8 @@ export interface PhotoEntry {
 	source?: 'container' | 'capsule';
 }
 
+import { isVideoName } from './containerLogic';
+
 // ── filtering (tri-state tags as on the VG gallery: off -> include -> exclude -> off) ──
 export type TagState = 'off' | 'include' | 'exclude';
 export const nextTagState = (s: TagState): TagState => (s === 'off' ? 'include' : s === 'include' ? 'exclude' : 'off');
@@ -40,8 +42,9 @@ export interface Filter {
 	to: string;
 	favoritesOnly: boolean;
 	undatedOnly: boolean;
+	media: '' | 'photos' | 'videos'; // '' = both
 }
-export const emptyFilter = (): Filter => ({ text: '', include: [], exclude: [], people: [], album: '', from: '', to: '', favoritesOnly: false, undatedOnly: false });
+export const emptyFilter = (): Filter => ({ text: '', include: [], exclude: [], people: [], album: '', from: '', to: '', favoritesOnly: false, undatedOnly: false, media: '' });
 export const isFiltering = (f: Filter): boolean => JSON.stringify(f) !== JSON.stringify(emptyFilter());
 
 export const yearOf = (e: PhotoEntry): string | null => (e.taken && /^\d{4}/.test(e.taken) ? e.taken.slice(0, 4) : null);
@@ -61,6 +64,7 @@ export function matches(e: PhotoEntry, f: Filter, hidden: readonly string[] = []
 	if (!f.people.every((p) => e.people.includes(p))) return false;
 	if (f.album && e.album !== f.album) return false;
 	if (f.favoritesOnly && !e.favorite) return false;
+	if (f.media && (f.media === 'videos') !== isVideoName(e.orig.name)) return false;
 	const y = yearOf(e);
 	if (f.undatedOnly && y) return false;
 	if (f.from && (!y || y < f.from)) return false;

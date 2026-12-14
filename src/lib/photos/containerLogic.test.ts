@@ -92,3 +92,11 @@ describe('video files', () => {
 		expect(acceptFiles([big], 'audio').ok).toHaveLength(0);
 	});
 });
+
+describe('a video with no date of its own', () => {
+	it('ignores the QuickTime zero date and uses the file name', () => {
+		const e = containerToEntry({ id: 'v', sha256: 'v', name: 'PXL_20250212_013127039.mp4', bytes: 1, ext: 'mp4', mtimeMs: Date.parse('2025-07-30'),
+			added: '2026-12-14', width: null, height: null, exif: { CreateDate: '1904:01:01 00:00:00+00:00' }, user: {}, promoted: null, deriveError: null, trashed: false });
+		expect([e.taken?.slice(0, 10), e.dateSource]).toEqual(['2025-02-12', 'filename']);
+	});
+});

@@ -32,6 +32,8 @@ export function parseExifDate(raw, offset, subsec, now = new Date()) {
 	if (!m) return null;
 	const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
 	if (!validParts(y, mo, d, h, mi, s, now)) return null;
+	// A video whose date was never set holds QuickTime's zero, 1904-01-01 (the day before, once shifted to a local zone).
+	if ((y === 1904 && mo === 1 && d === 1) || (y === 1903 && mo === 12 && d === 31)) return null;
 	let out = `${pad(y, 4)}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(s)}`;
 	const frac = m[7] || (subsec != null ? String(subsec) : '');
 	if (/^\d{1,3}$/.test(frac)) out += '.' + frac.padEnd(3, '0');

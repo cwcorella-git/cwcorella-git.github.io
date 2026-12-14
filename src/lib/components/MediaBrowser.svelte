@@ -54,6 +54,8 @@
 	const albums = $derived(countBy(pool, (e) => (e.album ? [e.album] : [])));
 	const years = $derived([...new Set(pool.map(yearOf).filter((y): y is string => !!y))].sort());
 	const visibleTags = $derived(showAllTags ? tags : tags.slice(0, 24));
+	const videoCount = $derived(pool.filter((e) => isVideoName(e.orig.name)).length);
+	const MEDIA = $derived([['', 'all', pool.length], ['photos', coll.many, pool.length - videoCount], ['videos', 'videos', videoCount]] as const);
 	const activeCount = $derived(
 		filter.include.length + filter.exclude.length + filter.people.length + (filter.album ? 1 : 0) + (filter.from ? 1 : 0) +
 		(filter.to ? 1 : 0) + (filter.favoritesOnly ? 1 : 0) + (filter.undatedOnly ? 1 : 0) + revealed.length
@@ -224,6 +226,14 @@
 						<button class="btn" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelecting() : (selecting = true))}>{selecting ? 'done' : 'select'}</button>
 					{/if}
 				</div>
+
+				{#if coll.kind === 'image' && (videoCount || filter.media)}
+					<div class="chips" role="group" aria-label="show">
+						{#each MEDIA as [value, label, n] (value)}
+							<button class="chip {filter.media === value ? 'include' : 'off'}" aria-pressed={filter.media === value} onclick={() => (filter.media = value)}>{label} <span class="n">{n}</span></button>
+						{/each}
+					</div>
+				{/if}
 
 				{#if photoState.staleSealed.length}
 					<p class="dim">
