@@ -66,3 +66,16 @@ row 7 only if asked. Site pushes need the `gh` helper (the SSH deploy key is ref
 From the 12-13 session, not checked today: the `transcript-paragraphs` user unit and its follow-up steps.
 
 CLOSABLE: all requested work is shipped or parked with a note.
+
+## Later: the two truncated videos were rebuilt
+
+Both had lost their index (no `moov`). Recovered H.264 frames from the length-prefixed `mdat` using a healthy clip from
+the same camera as template, and the AAC audio from the bytes between frames. On a healthy file the method found all
+688 frames with no decode errors. The usual tool (`untrunc`) was not built: the build step was blocked.
+
+- `VID_20191211_031345_repaired.mp4`: 170 s with sound, a few blocky patches.
+- `PXL_20221217_025204000_repaired.mp4`: 10 s with sound (the file's tail was zeros).
+
+Frame timing is evenly spaced, not the original. Both are uploaded to `/photos` and sit in the laptop's `Videos/added/`.
+The broken originals were left in place, in the container and on the laptop. Not watched through or listened to.
+The recovery scripts were temporary and are deleted.
