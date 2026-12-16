@@ -221,3 +221,19 @@ in the first table, are built.
   the pictures one by one by eye.
 - Review marks in the desktop app and on the site are separate stores, with no import either way. The
   laptop's `~/.config/veritable-games/*/user-state.json` has not been checked.
+
+## 8. Pictures were the slow part, not the page (2026-12-16)
+
+Cards hotlinked full-size store images (0.3–1.5 MB each; Superhive and DigitalOcean send no cache header).
+Fix: `scripts/make_thumbs.py` writes 480 px webp copies to `static/resources/thumbs/` (1,343 files, 19 MB, ~14 KB
+average); the index carries `thumb`; `AssetImage` shows it on cards and falls back to the original on error or when
+absent; details still use the original. `static/_headers` caches thumbs and shots for 30 days. First view of the card
+grid measured at 76 thumbs, 0.88 MB. 47 pictures could not be fetched (27 Superhive, 5 itch, 4 DigitalOcean, 3 Gumroad,
+7 youtube pages, 1 other); they keep the original. Re-run `python3 -I scripts/make_thumbs.py` later; it skips done ones.
+Also in `e5ba6ab`: import of the app's `user-state.json` (Plan tab, shows counts before saving, merges over saved edits),
+`legacyFamily` exported ("older family label"), per-job "back to catalog pick", unsaved notes kept while the page is open,
+hidden records open from the hidden list with restore. Only 2 of the last 84 pictures were findable (`34c612d`
+in asset-index): 74 are Godot addons with no listing link. Real signed-in save: crossed off by the operator.
+
+## Resume here (latest)
+Nothing running. Not verified: import with a real `user-state.json` (laptop's file never seen); live page after deploy.
