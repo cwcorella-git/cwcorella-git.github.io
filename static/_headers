@@ -1,0 +1,4 @@
+/resources/thumbs/*
+  Cache-Control: public, max-age=2592000
+/resources/shots/*
+  Cache-Control: public, max-age=2592000

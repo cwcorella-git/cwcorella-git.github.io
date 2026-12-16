@@ -47,9 +47,9 @@ const safeUrl = (u) => (typeof u === 'string' && !leakReason({ url: u }) ? u : n
 /**
  * @param {object[]} records  assets.json `assets`
  * @param {object[]} groups   tool-map.json `groups`
- * @param {{ allow?: Set<string>, shots?: Set<string> }} opts  allow: "id:field"; shots: ids with a screenshot
+ * @param {{ allow?: Set<string>, shots?: Set<string>, thumbs?: Set<string> }} opts  allow: "id:field"; shots: ids with a screenshot; thumbs: ids with a small copy of the picture
  */
-export function selectAssets(records, groups, { allow = new Set(), shots = new Set() } = {}) {
+export function selectAssets(records, groups, { allow = new Set(), shots = new Set(), thumbs = new Set() } = {}) {
 	const withheld = [];
 	const index = [];
 	const detail = {};
@@ -110,6 +110,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 			licenseStatus: r.licenseStatus ?? null,
 			rating: r.rating === null || r.rating === undefined || r.rating === '' ? null : Number(r.rating),
 			image: shots.has(id) ? `/resources/shots/${id}.webp` : safeUrl(r.image),
+			thumb: thumbs.has(id) && !shots.has(id) ? `/resources/thumbs/${id}.webp` : null,
 			families: (r.overlapGroups ?? []).filter((f) => familyIds.has(f))
 		});
 		const d = {
@@ -127,6 +128,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 			const v = Array.isArray(r[k]) ? r[k].join(', ') : r[k];
 			d[k] = PLACEHOLDER.test(String(v ?? '').trim()) ? null : text(id, k, v);
 		}
+		d.legacyFamily = text(id, 'legacyFamily', r.overlapGroup);
 		detail[id] = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length)));
 	}
 

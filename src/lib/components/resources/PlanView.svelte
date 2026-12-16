@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { licenseLabel, toMarkdown, toCsv, type AssetDetail, type AssetRow } from '$lib/assetsLogic';
-	import { simplePrice, type Patch } from '$lib/assetEdits';
+	import { simplePrice, fromAppState, type Edits, type Patch } from '$lib/assetEdits';
 	import type { PrivateData } from '$lib/privateAssets';
 	import { download } from '$lib/download';
 
@@ -28,6 +28,24 @@
 		['job', 'pick', 'source', 'price', 'licence', 'accepted', 'test plan'],
 		...rows.map((r) => [r.f.title ?? r.f.id, r.a?.name ?? 'none (built-in tools)', r.source, r.price, r.license, r.f.accepted ? 'yes' : '', r.f.plan ?? ''])
 	]);
+	// the desktop app's user-state.json, read here and shown before anything is saved
+	let found = $state<{ edits: Edits; skipped: number } | null>(null);
+	let importError = $state('');
+	async function readAppState(file: File | undefined) {
+		found = null;
+		importError = '';
+		if (!file) return;
+		try {
+			found = fromAppState(JSON.parse(await file.text()), { records: new Set(byId.keys()), families: new Set(priv.families.map((f) => f.id)) });
+		} catch {
+			importError = 'that file is not a user-state.json';
+		}
+	}
+	let foundCounts = $derived(found && { records: Object.keys(found.edits.records).length, plan: Object.keys(found.edits.plan).length });
+	function applyFound() {
+		if (found) onedit?.({ merge: found.edits });
+		found = null;
+	}
 	function reset() {
 		if (confirm('Drop every pick and accept tick and go back to the catalog picks?')) onedit?.({ resetPlan: true });
 	}
@@ -39,6 +57,21 @@
 	<button disabled={!details} onclick={() => download('asset-plan.md', toMarkdown(table))}>download markdown</button>
 	<button disabled={!details} onclick={() => download('asset-plan.csv', toCsv(table))}>download csv</button>
 	<button disabled={!onedit} onclick={reset}>reset to catalog picks</button>
+	<label class="file">import from desktop app
+		<input type="file" accept=".json,application/json" disabled={!onedit} onchange={(e) => { readAppState(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+	</label>
+	{#if importError}<span class="found">{importError}</span>{/if}
+	{#if found && foundCounts}
+		<span class="found">
+			{#if foundCounts.records || foundCounts.plan}
+				found {foundCounts.records} record edits and {foundCounts.plan} plan jobs{#if found.skipped}; {found.skipped} not on the site and left out{/if}.
+				They are laid over what is saved here.
+				<button onclick={applyFound}>save them</button> <button onclick={() => (found = null)}>cancel</button>
+			{:else}
+				nothing in that file matches the site{#if found.skipped} ({found.skipped} entries left out){/if}.
+			{/if}
+		</span>
+	{/if}
 </div>
 
 <table>
@@ -56,6 +89,7 @@
 						<option value="">none (built-in tools)</option>
 						{#each r.options as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
 					</select>
+					{#if r.f.mine || r.f.edited}<button class="undo" disabled={!onedit} onclick={() => onedit?.({ family: r.f.id, pick: undefined, accepted: undefined })}>back to catalog pick</button>{/if}
 					{#if r.a}<a href={hrefFor(r.a.id)} data-sveltekit-noscroll>details</a>{#if r.a.url} · <a href={r.a.url} target="_blank" rel="noopener noreferrer">listing ↗</a>{/if}{/if}
 				</td>
 				<td data-label="source">{r.source}</td>
@@ -74,6 +108,10 @@
 	button, select { font-family: var(--font-ui); font-size: 0.68rem; color: var(--clr-text); background: rgba(var(--ui-rgb), 0.06);
 		border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.4rem 0.6rem; cursor: pointer; }
 	select { width: 100%; }
+	.file { font-family: var(--font-ui); font-size: 0.68rem; cursor: pointer; }
+	.file input { font-size: 0.68rem; max-width: 14rem; }
+	.found { flex: 1 1 100%; font-size: 0.75rem; }
+	.undo { display: block; margin: 0.3rem 0; font-size: 0.62rem; padding: 0.25rem 0.45rem; }
 	table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
 	th, td { border-top: 1px solid var(--glass-border); padding: 0.5rem 0.4rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 	th { font-family: var(--font-ui); font-size: 0.6rem; font-weight: normal; letter-spacing: 0.08em; text-transform: uppercase; }

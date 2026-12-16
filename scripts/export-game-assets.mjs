@@ -32,6 +32,8 @@ const report = argv.includes('--report') ? argv[argv.indexOf('--report') + 1] : 
 const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const shotsDir = join(OUT, 'shots');
 const shots = new Set(existsSync(shotsDir) ? readdirSync(shotsDir).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)) : []);
+const thumbsDir = join(OUT, 'thumbs');
+const thumbs = new Set(existsSync(thumbsDir) ? readdirSync(thumbsDir).filter((f) => f.endsWith('.webp')).map((f) => f.slice(0, -5)) : []);
 const allow = new Set(existsSync(ALLOW) ? read(ALLOW) : []);
 // the catalogue's own gate: nothing is exported from data it rejects
 const check = spawnSync('python3', ['-B', join(SRC, 'scripts/check_assets.py')], { stdio: 'inherit' });
@@ -43,7 +45,7 @@ const records = read(join(SRC, 'data/assets.json')).assets;
 const groups = read(join(SRC, 'data/tool-map.json')).groups;
 const picksFile = join(SRC, 'data/plan-picks.json');
 const rulesFile = join(SRC, 'data/plan-rules.json');
-const { index, detail, withheld } = selectAssets(records, groups, { allow, shots });
+const { index, detail, withheld } = selectAssets(records, groups, { allow, shots, thumbs });
 
 const counts = {};
 for (const w of withheld) counts[`${w.field} (${w.why})`] = (counts[`${w.field} (${w.why})`] ?? 0) + 1;

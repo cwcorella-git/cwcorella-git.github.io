@@ -74,4 +74,10 @@ describe('the sealed half', () => {
 		expect(pub.index.items[0].summary).toBeNull();
 		expect(selectPrivate(rec, [], {}, {}, pub.withheld).items.r.full).toEqual({ summary: rec[0].summary });
 	});
+	it('points at our small copy of the picture when there is one', () => {
+		const r = { ...record, image: 'https://x.org/i.jpg' };
+		expect(selectAssets([r], groups).index.items[0].thumb).toBeNull();
+		expect(selectAssets([r], groups, { thumbs: new Set(['a']) }).index.items[0].thumb).toBe('/resources/thumbs/a.webp');
+		expect(selectAssets([r], groups, { thumbs: new Set(['a']) }).index.items[0].image).toBe('https://x.org/i.jpg');
+	});
 });

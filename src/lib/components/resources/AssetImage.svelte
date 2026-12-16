@@ -1,10 +1,20 @@
 <script lang="ts">
-	let { src, alt }: { src: string | null; alt: string } = $props();
+	// `thumb` is our own small copy (cards); `src` is the store's original (details, and the fallback).
+	let { src, thumb = null, alt }: { src: string | null; thumb?: string | null; alt: string } = $props();
 	let failed = $state<string | null>(null);
+	let thumbFailed = $state<string | null>(null);
+	const shown = $derived(thumb && thumbFailed !== thumb ? thumb : src);
 </script>
 
-{#if src && failed !== src}
-	<img {src} {alt} loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={() => (failed = src)} />
+{#if shown && failed !== shown}
+	<img
+		src={shown}
+		{alt}
+		loading="lazy"
+		decoding="async"
+		referrerpolicy="no-referrer"
+		onerror={() => (shown === thumb ? (thumbFailed = thumb) : (failed = shown))}
+	/>
 {:else}
 	<span class="none" aria-hidden="true">no picture</span>
 {/if}

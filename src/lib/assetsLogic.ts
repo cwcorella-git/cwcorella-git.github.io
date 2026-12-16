@@ -3,7 +3,7 @@ import type { PrivateAsset } from './privateAssets';
 
 export interface AssetRow {
 	id: string; name: string; type: string; store: string | null; summary: string | null; tags: string[];
-	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; families: string[]; creator: string | null; url?: string | null; features?: string[];
+	cost: string; licenseStatus: string | null; rating: number | null; image: string | null; thumb?: string | null; families: string[]; creator: string | null; url?: string | null; features?: string[];
 }
 export interface AssetDetail {
 	url?: string; creator?: string; features?: string[]; evidence?: string[]; price?: string; license?: string;
@@ -12,7 +12,7 @@ export interface AssetDetail {
 	gameEmbedding?: string; sourceRedistribution?: string; modRedistribution?: string; modDistribution?: string;
 	supportPeriod?: string; supportTerm?: string; published?: string; updateCadence?: string; version?: string;
 	sales?: string; rig?: string; topology?: string; formats?: string;
-	godot?: string; engineSupport?: string; lastActivity?: string; scope?: string; renderEngine?: string;
+	godot?: string; engineSupport?: string; lastActivity?: string; scope?: string; renderEngine?: string; legacyFamily?: string;
 	description?: string; creatorUrl?: string;
 }
 export interface Family { id: string; title: string; blender?: string; notes?: string; sources?: string[] }
@@ -136,7 +136,7 @@ export const FIELDS: [keyof AssetDetail, string][] = [
 	['published', 'published'], ['lastUpdate', 'last update'], ['updateCadence', 'update cadence'],
 	['supportTerm', 'support'], ['supportPeriod', 'support period'], ['addedValue', 'added value'],
 	['nativeAlternative', 'built-in alternative'], ['godot', 'Godot version'], ['engineSupport', 'engine support'],
-	['renderEngine', 'renderer'], ['scope', 'scope'], ['lastActivity', 'last activity'], ['description', 'description'], ['captured', 'listing read on']
+	['renderEngine', 'renderer'], ['scope', 'scope'], ['lastActivity', 'last activity'], ['description', 'description'], ['legacyFamily', 'older family label'], ['captured', 'listing read on']
 ];
 
 /** The comparison as a table: a header row of names, then one row per field any of them has. */

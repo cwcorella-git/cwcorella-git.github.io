@@ -122,7 +122,9 @@
 			.map((f) => ({ ...f, members: shown.filter((a) => a.families.includes(f.id)) }))
 			.filter((f) => f.members.length)
 	);
-	let open = $derived(url.asset ? byId.get(url.asset) : undefined);
+	// a hidden record can still be opened while signed in, to read it or restore it
+	let open = $derived(url.asset ? (byId.get(url.asset) ?? (adminState.active ? hiddenItems.find((a) => a.id === url.asset) : undefined)) : undefined);
+	let openHidden = $derived(!!open && ruledOut.has(open.id));
 	let compared = $derived(url.compare.map((id) => byId.get(id)).filter((a): a is AssetRow => !!a));
 
 	$effect(() => { void [filter.query, filter.type, filter.store, filter.cost, filter.license, filter.family, sort, project, mark]; limit = STEP; });
@@ -230,7 +232,7 @@
 							<th></th>
 							{#each compared as a (a.id)}
 								<th scope="col">
-									<AssetImage src={a.image} alt="" />
+									<AssetImage src={a.image} thumb={a.thumb} alt="" />
 									<a class="name" href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a>
 									<button onclick={() => setCompare(toggleCompare(url.compare, a.id))}>remove</button>
 								</th>
@@ -253,7 +255,7 @@
 	{:else if url.view === 'hidden' && adminState.active}
 		<ul>
 			{#each hiddenItems as a (a.id)}
-				<li>{a.name} <span class="dim">{a.type}</span> <button onclick={() => setHidden(a.id, false)}>restore</button></li>
+				<li><a href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll>{a.name}</a> <span class="dim">{a.type}</span> <button onclick={() => setHidden(a.id, false)}>restore</button></li>
 			{:else}
 				<li class="dim">nothing is hidden.</li>
 			{/each}
@@ -267,7 +269,7 @@
 			{#each shown.slice(0, limit) as a (a.id)}
 				<article>
 					<a class="card" href={assetsHref(url, { asset: a.id })} data-sveltekit-noscroll data-sveltekit-preload-data="off">
-						<AssetImage src={a.image} alt="" />
+						<AssetImage src={a.image} thumb={a.thumb} alt="" />
 						<span class="name">{a.name}</span>
 						{#if a.creator}<span class="meta">{a.creator}</span>{/if}
 						{#if mine[a.id]?.state}<span class="state">{STATE_LABELS[mine[a.id].state!]}</span>{/if}
@@ -295,7 +297,8 @@
 				edited={edits?.records[open.id]} onedit={edits ? edit : undefined}
 				families={data.families.filter((f) => open.families.includes(f.id))}
 				onfamily={(family) => showOnly({ family })} ontag={(query) => showOnly({ query })} detail={fullDetails?.[open.id]} closeHref={assetsHref(url, { asset: null })}
-				onhide={adminState.active ? () => { setHidden(open.id, true); nav({ asset: null }); } : undefined}
+				hiddenNow={openHidden}
+				onhide={adminState.active ? () => { setHidden(open.id, !openHidden); if (!openHidden) nav({ asset: null }); } : undefined}
 				onclose={() => nav({ asset: null })} comparing={url.compare.includes(open.id)}
 				oncompare={() => setCompare(toggleCompare(url.compare, open.id))} />
 		{/key}

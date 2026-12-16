@@ -1,12 +1,17 @@
+<script module lang="ts">
+	// notes typed but not saved, kept while the page is open so closing the dialog does not lose them
+	const drafts = new Map<string, string>();
+</script>
+
 <script lang="ts">
 	import { FIELDS, PRIVATE_FIELDS, LICENSE_HINTS, STATE_LABELS, privateText, licenseLabel, type AssetDetail, type AssetRow, type Family } from '$lib/assetsLogic';
 	import type { PrivateAsset } from '$lib/privateAssets';
 	import AssetImage from './AssetImage.svelte';
 	import type { Edits, Patch } from '$lib/assetEdits';
 
-	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide, mine, families, onfamily, ontag, edited, onedit }: {
+	let { asset, detail: d, closeHref, comparing, onclose, oncompare, onhide, hiddenNow, mine, families, onfamily, ontag, edited, onedit }: {
 		asset: AssetRow; detail: AssetDetail | undefined; closeHref: string; comparing: boolean;
-		onclose: () => void; oncompare: () => void; onhide?: () => void; mine?: PrivateAsset;
+		onclose: () => void; oncompare: () => void; onhide?: () => void; hiddenNow?: boolean; mine?: PrivateAsset;
 		families: Family[]; onfamily: (id: string) => void; ontag: (tag: string) => void;
 		edited?: Edits['records'][string]; onedit?: (patch: Patch) => void;
 	} = $props();
@@ -18,7 +23,12 @@
 	}
 	let copied = $state(false);
 	// what is typed; untouched, it follows the saved note
-	let typed = $state<string | null>(null);
+	// svelte-ignore state_referenced_locally (the dialog is keyed by record, so asset never changes)
+	let typed = $state<string | null>(drafts.get(asset.id) ?? null);
+	function type(v: string) {
+		typed = v;
+		if (v === (mine?.review ?? '')) drafts.delete(asset.id); else drafts.set(asset.id, v);
+	}
 	let note = $derived(typed ?? mine?.review ?? '');
 	async function copy(u: string) {
 		try { await navigator.clipboard.writeText(u); copied = true; } catch { copied = false; }
@@ -41,7 +51,7 @@
 			{#if asset.url}<p><a href={asset.url} target="_blank" rel="noopener noreferrer">open the listing ↗</a> <button onclick={() => copy(asset.url!)}>{copied ? 'copied' : 'copy link'}</button></p>{/if}
 			{#if d?.creatorUrl}<p><a href={d.creatorUrl} target="_blank" rel="noopener noreferrer">more by this creator ↗</a></p>{/if}
 			<button onclick={oncompare}>{comparing ? 'remove from compare' : 'add to compare'}</button>
-			{#if onhide}<button onclick={onhide}>hide</button>{/if}
+			{#if onhide}<button onclick={onhide}>{hiddenNow ? 'restore' : 'hide'}</button>{/if}
 			{#if asset.licenseStatus && LICENSE_HINTS[asset.licenseStatus]}<p class="hint">{LICENSE_HINTS[asset.licenseStatus]}</p>{/if}
 			{#if families.length}
 				<h3>does the same job as</h3>
@@ -76,10 +86,10 @@
 							</select>
 						</label>
 						<label>your review
-							<textarea rows="3" value={note} oninput={(e) => (typed = e.currentTarget.value)}></textarea>
+							<textarea rows="3" value={note} oninput={(e) => type(e.currentTarget.value)}></textarea>
 						</label>
-						<button disabled={note === (mine?.review ?? '')} onclick={() => onedit({ record: asset.id, review: note })}>save note</button>
-						{#if edited}<button onclick={() => { typed = null; onedit({ record: asset.id, state: undefined, review: undefined }); }}>reset to catalog</button>{/if}
+						<button disabled={note === (mine?.review ?? '')} onclick={() => { drafts.delete(asset.id); onedit({ record: asset.id, review: note }); }}>save note</button>
+						{#if edited}<button onclick={() => { typed = null; drafts.delete(asset.id); onedit({ record: asset.id, state: undefined, review: undefined }); }}>reset to catalog</button>{/if}
 					</div>
 				{/if}
 				{#if d.features}<h3>features</h3><ul>{#each d.features as f, i (i)}<li>{f}</li>{/each}</ul>{/if}
