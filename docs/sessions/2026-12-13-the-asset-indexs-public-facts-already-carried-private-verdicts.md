@@ -285,3 +285,17 @@ the design (`/photos` seals only on promote), but the word "container" suggested
 
 ## Resume here (2026-12-17, replaces the blocks above)
 Nothing running. Nothing queued except the items under Open.
+
+## 11. Wrap-up notes (2026-12-17); section 10's table and "Open" still stand
+
+- The 28 extra thumbnails and section 10 are `672719c`, pushed; 562 tests passed and the site built before it.
+  Why those 28 had been missing was not checked.
+- A 503 seen right after the lock was a false alarm: the health check had been sent to the wrong port and got
+  Coolify's error page. `library-api` answers on 8087.
+- The library refresh backup is `library-bodies-youtube-before-final-refresh.tar.gz` (65,313 files), in
+  `/data/backups/youtube-transcripts-2026-12-12/`.
+
+## Resume here (latest)
+No row is queued. Nothing is running in the background. Waiting on the operator: a signed-in look at `/photos`,
+and saying when the desktop app may be removed. Unpushed: server repo `/home/user` `main` (`4efb1925` plus nine
+earlier commits, some of them worldbuilding, which stay local). This repo's `main` is pushed.
