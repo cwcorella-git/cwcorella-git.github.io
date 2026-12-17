@@ -11,6 +11,7 @@
 	import DocEditor from './DocEditor.svelte';
 	import { resolveKey, isTextTarget } from '$lib/library/keyLogic';
 	import { resolveFigures } from '$lib/library/figures';
+	import { ApiError, AuthError, OfflineError } from '$lib/library/api';
 
 	const DECISIONS: Decision[] = ['keep', 'hide', 'delete'];
 	function decide(d: Decision) { libraryState.setDecision(d); }
@@ -169,10 +170,27 @@
 				// Reported once per document rather than per figure: a book with
 				// forty broken figures should not be forty toasts. Silence is what
 				// let this bug live for three sessions, so it is not an option.
-				onError: (ref) => {
+				//
+				// The error itself goes to the console EVERY time, unthrottled.
+				// Until 2026-12-17 this callback took the error and dropped it, so
+				// the only evidence a reader could give was the alt text -- which
+				// says a figure failed and nothing about why. AuthError (401),
+				// ApiError(404/413) and OfflineError (fetch rejected, e.g. CORS)
+				// have completely different causes and identical symptoms, and
+				// four sessions were spent not knowing which one this was.
+				onError: (ref, error) => {
+					console.error('[library] figure fetch failed', ref, error);
 					if (!figureErrorShown) {
 						figureErrorShown = true;
-						toast.error(`a figure could not be loaded (${ref.name})`);
+						const why =
+							error instanceof ApiError
+								? `HTTP ${error.status}`
+								: error instanceof AuthError
+									? 'not authorised'
+									: error instanceof OfflineError
+										? 'request blocked or offline'
+										: 'unknown error';
+						toast.error(`a figure could not be loaded (${ref.name}) — ${why}`);
 					}
 				}
 			}
