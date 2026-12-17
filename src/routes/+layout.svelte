@@ -12,8 +12,8 @@
 	import { toast } from '$lib/admin/toast.svelte';
 	import AdminDrawer from '$lib/components/AdminDrawer.svelte';
 	import AdminToolbar from '$lib/components/AdminToolbar.svelte';
-	import ScenePanel from '$lib/components/ScenePanel.svelte';
-	import { scenePanel } from '$lib/admin/sceneTune.svelte';
+	import AdminPanel from '$lib/components/AdminPanel.svelte';
+	import { adminPanel } from '$lib/admin/panel.svelte';
 	import BookForm from '$lib/components/BookForm.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 	import MusicBar from '$lib/components/MusicBar.svelte';
@@ -59,13 +59,18 @@
 
 	async function confirmLogout() {
 		logoutConfirmOpen = false;
+		adminPanel.open = false;
 		await adminState.logout();
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
 		const tag = (e.target as HTMLElement).tagName;
 		if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-		if (e.key === 'Escape') { logoutConfirmOpen = false; return; }
+		if (e.key === 'Escape') {
+			if (logoutConfirmOpen) logoutConfirmOpen = false;
+			else adminPanel.open = false;
+			return;
+		}
 		buffer = (buffer + e.key).slice(-ADMIN_SEQUENCE.length);
 		if (buffer === ADMIN_SEQUENCE) {
 			e.preventDefault();
@@ -142,7 +147,7 @@
 				{/if}
 			{/if}
 		</div>
-		<AdminToolbar onLogoutRequest={() => logoutConfirmOpen = true} alwaysShowTheme />
+		<AdminToolbar />
 	</div>
 </nav>
 
@@ -160,8 +165,8 @@
 	</div>
 {/if}
 
-{#if adminState.active && scenePanel.open}
-	<ScenePanel />
+{#if adminState.active && adminPanel.open}
+	<AdminPanel onLogoutRequest={() => (logoutConfirmOpen = true)} />
 {/if}
 
 <div class="page-content">

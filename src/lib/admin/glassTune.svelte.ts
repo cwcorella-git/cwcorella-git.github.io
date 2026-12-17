@@ -56,6 +56,19 @@ export async function loadSiteGlass(base = ''): Promise<void> {
 	} catch { /* none published: GLASS_DEFAULTS */ }
 }
 
+/** Whether this browser shows something the site has not published. */
+export function glassChanged(): boolean {
+	void glassTune.version; // also re-run when the site's values arrive
+	return (Object.keys(GLASS_DEFAULTS) as (keyof GlassTune)[]).some((k) => glassTune[k] !== site[k]);
+}
+
+/** The current values are now the site's. */
+export function markGlassPublished(): void {
+	const { version: _, ...t } = glassTune;
+	site = { ...t };
+	glassTune.version++;
+}
+
 /** The current values, as static/glass.json. */
 export function glassJson(): string {
 	const { version: _, ...t } = glassTune;

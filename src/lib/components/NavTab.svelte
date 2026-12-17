@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { navState } from '$lib/nav/navState.svelte';
-	import { adminState } from '$lib/admin/state.svelte';
 	import { audienceEditable, shownEditable, canMove, isGoingPublic, type NavItem, type NavAudience } from '$lib/nav/navLogic';
-	import { toast } from '$lib/admin/toast.svelte';
 
 	// The one item awaiting a private→public confirmation (null = none pending).
 	let pendingPublic = $state<NavItem | null>(null);
@@ -28,18 +26,9 @@
 		return '';
 	}
 
-	async function publish() {
-		try {
-			await navState.publish();
-			toast.success('nav published — live after redeploy (~1–2 min)');
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : 'publish failed');
-		}
-	}
 </script>
 
-<div class="panel popup-glass" role="dialog" aria-label="Navigation bar settings">
-	<p class="panel-label">nav bar</p>
+<div class="tab">
 
 	<div class="rows">
 		{#each navState.items as item (item.id)}
@@ -94,42 +83,12 @@
 	{/if}
 
 	<div class="footer">
-		<span class="dirty-note">{navState.dirty ? 'unsaved changes' : 'no changes'}</span>
-		<div class="footer-btns">
-			<button class="ghost" disabled={!navState.dirty || navState.publishing} onclick={() => navState.reset()}>reset</button>
-			<button
-				class="publish"
-				disabled={!navState.dirty || navState.publishing || !adminState.pat}
-				onclick={publish}
-				title={!adminState.pat ? 'set a github PAT in settings first' : 'save & publish nav.json → redeploy'}
-			>{navState.publishing ? '…' : 'save & publish'}</button>
-		</div>
+		<button class="ghost" disabled={!navState.dirty} onclick={() => navState.reset()}>reset</button>
 	</div>
-	{#if navState.dirty && !adminState.pat}<p class="hint">needs a github PAT (settings ⊙) to publish</p>{/if}
 </div>
 
 <style>
-	.panel {
-		position: absolute;
-		top: calc(100% + 0.6rem);
-		right: 0;
-		z-index: 100;
-		padding: 0.85rem 0.9rem;
-		width: 288px;
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-
-	.panel-label {
-		font-family: var(--font-ui);
-		font-size: 0.52rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--clr-dark-text);
-		opacity: 0.5;
-		margin: 0;
-	}
+	.tab { display: flex; flex-direction: column; gap: 0.75rem; }
 
 	.rows { display: flex; flex-direction: column; gap: 0.4rem; }
 
@@ -239,20 +198,11 @@
 	.footer {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
+		justify-content: flex-end;
 		padding-top: 0.6rem;
 		border-top: 1px solid rgba(var(--dark-panel-rgb), 0.12);
 	}
-	.dirty-note {
-		font-family: var(--font-ui);
-		font-size: 0.52rem;
-		letter-spacing: 0.06em;
-		color: var(--clr-dark-text);
-		opacity: 0.45;
-	}
-	.footer-btns { display: flex; gap: 0.4rem; }
-	.ghost, .publish {
+	.ghost {
 		background: rgba(var(--dark-panel-rgb), 0.08);
 		border: 1px solid rgba(var(--dark-panel-rgb), 0.20);
 		color: var(--clr-dark-text);
@@ -264,19 +214,10 @@
 		transition: all 0.12s;
 		opacity: 0.8;
 	}
-	.ghost:hover:not(:disabled), .publish:hover:not(:disabled) {
+	.ghost:hover:not(:disabled) {
 		opacity: 1;
 		background: rgba(var(--dark-panel-rgb), 0.14);
 	}
-	.ghost:disabled, .publish:disabled { opacity: 0.35; cursor: not-allowed; }
+	.ghost:disabled { opacity: 0.35; cursor: not-allowed; }
 
-	.hint {
-		font-family: var(--font-ui);
-		font-size: 0.52rem;
-		letter-spacing: 0.04em;
-		color: var(--clr-dark-text);
-		opacity: 0.4;
-		margin: 0;
-		text-align: right;
-	}
 </style>

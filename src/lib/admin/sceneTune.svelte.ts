@@ -95,6 +95,19 @@ export async function loadSiteScene(base = ''): Promise<void> {
 	} catch { /* none published: SCENE_DEFAULTS */ }
 }
 
+/** Whether this browser shows something the site has not published. */
+export function sceneChanged(): boolean {
+	void sceneTune.version; // also re-run when the site's values arrive
+	return (Object.keys(SCENE_DEFAULTS) as (keyof SceneTune)[]).some((k) => sceneTune[k] !== site[k]);
+}
+
+/** The current values are now the site's. */
+export function markScenePublished(): void {
+	const { version: _, ...t } = sceneTune;
+	site = { ...t };
+	sceneTune.version++;
+}
+
 /** The values that differ from the defaults, as static/scene.json. */
 export function sceneJson(): string {
 	const out: Record<string, unknown> = {};
@@ -103,6 +116,3 @@ export function sceneJson(): string {
 	}
 	return JSON.stringify(out, null, '\t') + '\n';
 }
-
-/** Whether the scene panel is open, and whether the page is hidden to see the garden whole. */
-export const scenePanel = $state({ open: false, peek: false });

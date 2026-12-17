@@ -1,13 +1,9 @@
 <script lang="ts">
-	// The scene tuner (2026-10-23): every garden element on/off or scaled, the
-	// adaptive text, and a clock to see any moment of any season. Admin only.
-	// It stays open while the garden is clicked or the page is scrolled, so a
-	// change can be judged against the scene; "hide page" clears the cards away.
+	// The look tab: every garden element on/off or scaled, the adaptive text, the
+	// glass, and a clock to see any moment of any season.
 	import { onMount } from 'svelte';
-	import { adminState } from '$lib/admin/state.svelte';
-	import { commitFiles } from '$lib/admin/github';
-	import { toast } from '$lib/admin/toast.svelte';
-	import { sceneTune, setScene, resetScene, sceneJson, scenePanel, SCENE_DEFAULTS, type SceneKey } from '$lib/admin/sceneTune.svelte';
+	import { glassTune, setGlass, resetGlass, type GlassTune } from '$lib/admin/glassTune.svelte';
+	import { sceneTune, setScene, resetScene, SCENE_DEFAULTS, type SceneKey } from '$lib/admin/sceneTune.svelte';
 	import { clock, sceneNow, setSceneTime, setSceneSpeed, setSceneWeather, goLive, atMinutes, atDayOfYear, presetMs, type Preset, type WeatherPick } from '$lib/garden/clock.svelte';
 	import { dayOfYear, sunAltitudeDeg } from '$lib/garden/sun';
 	import { moonPosition } from '$lib/garden/moon';
@@ -68,41 +64,20 @@
 	const SPEEDS: [number, string][] = [[0, '❚❚'], [1, '1×'], [60, '60×'], [600, '600×'], [3600, '1h/s']];
 	const WEATHERS: WeatherPick[] = ['auto', 'clear', 'fair', 'busy', 'overcast', 'snow'];
 
-	// ── save for everyone ─────────────────────────────────────────────────────
-	let publishing = $state(false);
-	async function publish() {
-		if (!adminState.pat) { toast.error('No PAT loaded — cannot commit.'); return; }
-		publishing = true;
-		try {
-			await commitFiles(adminState.pat, [{ path: 'static/scene.json', content: sceneJson() }], 'chore(scene): site-wide scene settings');
-			toast.success('Scene saved for everyone — live after the next deploy.');
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : 'Save failed.');
-		} finally {
-			publishing = false;
-		}
-	}
+	const GLASS: { key: keyof GlassTune; label: string; min: number; max: number; step: number; unit: string }[] = [
+		{ key: 'card',     label: 'card opacity', min: 0,   max: 3,  step: 0.05, unit: '×' },
+		{ key: 'cardBlur', label: 'card blur',    min: 0,   max: 48, step: 1,    unit: 'px' },
+		{ key: 'border',   label: 'borders',      min: 0,   max: 3,  step: 0.05, unit: '×' },
+		{ key: 'menu',     label: 'menu opacity', min: 0.2, max: 1.4, step: 0.02, unit: '×' },
+		{ key: 'menuBlur', label: 'menu blur',    min: 0,   max: 48, step: 1,    unit: 'px' },
+	];
 
 	const changed = (k: SceneKey) => sceneTune[k] !== SCENE_DEFAULTS[k];
 	const fmt = (v: number, unit = '') => `${Number.isInteger(v) ? v : v.toFixed(2).replace(/0$/, '')}${unit}`;
 
-	function togglePeek() {
-		scenePanel.peek = !scenePanel.peek;
-		document.documentElement.classList.toggle('scene-peek', scenePanel.peek);
-	}
-	function close() {
-		scenePanel.open = false;
-		if (scenePanel.peek) togglePeek();
-	}
 </script>
 
-<aside class="scene popup-glass" aria-label="Scene tuner">
-	<header>
-		<p class="title">scene</p>
-		<button class="chip" class:on={scenePanel.peek} onclick={togglePeek}>{scenePanel.peek ? 'show page' : 'hide page'}</button>
-		<button class="chip" onclick={close} aria-label="Close scene tuner">×</button>
-	</header>
-
+<div class="look">
 	<section>
 		<button class="group" onclick={() => (open.time = !open.time)} aria-expanded={!!open.time}>
 			time {clock.sim ? '· simulated' : '· live'}
@@ -165,40 +140,29 @@
 		</section>
 	{/each}
 
-	<footer>
+	<section>
+		<button class="group" onclick={() => (open.glass = !open.glass)} aria-expanded={!!open.glass}>glass</button>
+		{#if open.glass}
+			{#each GLASS as sl (sl.key)}
+				<label class="row">
+					<span>{sl.label}</span>
+					<input class="popup-range" type="range" min={sl.min} max={sl.max} step={sl.step} value={glassTune[sl.key]}
+						oninput={(e) => setGlass({ [sl.key]: +e.currentTarget.value })} />
+					<span class="val">{fmt(glassTune[sl.key], sl.unit)}</span>
+				</label>
+			{/each}
+		{/if}
+	</section>
+
+	<div class="resets">
 		<span class="hint">double-click a slider to reset it</span>
-		<button class="chip" onclick={resetScene} title="back to the site's values">reset</button>
-		<button class="chip" onclick={publish} disabled={publishing}>{publishing ? 'saving…' : 'save for everyone'}</button>
-	</footer>
-</aside>
+		<button class="chip" onclick={() => { resetScene(); resetGlass(); }} title="back to the site's values">reset look</button>
+	</div>
+</div>
 
 <style>
-	.scene {
-		position: fixed;
-		top: 67px;
-		right: 16px;
-		z-index: 120;
-		width: min(300px, calc(100vw - 32px));
-		max-height: calc(100vh - 83px);
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: 11px 13px;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		font-family: var(--font-ui);
-		color: var(--clr-dark-text);
-		/* the panel's own type stays fixed while the text sliders change the page */
-		font-size: 13px;
-		font-weight: 400;
-		text-shadow: none;
-	}
-	@media (max-width: 520px) {
-		.scene { left: 16px; right: 16px; width: auto; top: auto; bottom: 16px; max-height: 55vh; }
-	}
-	header, footer { display: flex; align-items: center; gap: 6px; }
-	.title { margin: 0 auto 0 0; font-size: 0.7em; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
-	footer { justify-content: flex-end; flex-wrap: wrap; }
+	.look { display: flex; flex-direction: column; gap: 8px; }
+	.resets { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 	.hint { margin-right: auto; font-size: 0.62em; opacity: 0.45; }
 	section { display: flex; flex-direction: column; gap: 5px; }
 	.group {
@@ -221,5 +185,4 @@
 	}
 	.chip.on { background: rgba(var(--dark-panel-rgb), 0.18); border-color: rgba(var(--dark-panel-rgb), 0.5); }
 	.chip:disabled { opacity: 0.5; cursor: default; }
-	:global(html.scene-peek .page-content) { visibility: hidden; }
 </style>

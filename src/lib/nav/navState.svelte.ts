@@ -1,12 +1,10 @@
 // Reactive working copy of the nav config. Loads the committed defaults, lets the
-// admin stage show/hide + audience edits, and publishes them back to nav.json via
+// admin stage show/hide + audience edits, and publish.svelte.ts commits them to nav.json via
 // the GitHub API (→ commit → GitHub Actions redeploy → every visitor's build).
 //
 // No localStorage draft (unlike books/journals): nav edits are infrequent and the
 // publish is explicit, so staged-but-unpublished changes live in memory only.
 import navStatic from '$lib/content/nav.json';
-import { commitFiles } from '$lib/admin/github';
-import { adminState } from '$lib/admin/state.svelte';
 import { audienceEditable, shownEditable, moveItem, type NavAudience, type NavItem } from '$lib/nav/navLogic';
 
 const DEFAULTS = navStatic as NavItem[];
@@ -15,7 +13,7 @@ const clone = (items: NavItem[]): NavItem[] => items.map((i) => ({ ...i }));
 
 let _items = $state<NavItem[]>(clone(DEFAULTS));
 let _dirty = $state(false);
-let _publishing = $state(false);
+let _published = $state<NavItem[]>(clone(DEFAULTS));
 
 export const navState = {
 	get items() {
@@ -24,8 +22,13 @@ export const navState = {
 	get dirty() {
 		return _dirty;
 	},
-	get publishing() {
-		return _publishing;
+	/** Tabs that publishing would newly show to visitors. */
+	get goingPublic() {
+		return _items.filter((i) => {
+			const was = _published.find((p) => p.id === i.id);
+			const visible = (x: NavItem) => x.shown && x.audience === 'public';
+			return visible(i) && !(was && visible(was));
+		});
 	},
 
 	toggleShown(id: string) {
@@ -54,23 +57,17 @@ export const navState = {
 	},
 
 	reset() {
-		_items = clone(DEFAULTS);
+		_items = clone(_published);
 		_dirty = false;
 	},
 
-	/** Commit nav.json. Requires a PAT (throws if absent). Clears dirty on success. */
-	async publish(): Promise<void> {
-		if (!adminState.pat) throw new Error('No PAT loaded — cannot publish nav.');
-		_publishing = true;
-		try {
-			await commitFiles(
-				adminState.pat,
-				[{ path: 'src/lib/content/nav.json', content: JSON.stringify(_items, null, '\t') + '\n' }],
-				'update nav config'
-			);
-			_dirty = false;
-		} finally {
-			_publishing = false;
-		}
+	/** The working copy, as src/lib/content/nav.json. */
+	json() {
+		return JSON.stringify(_items, null, '\t') + '\n';
+	},
+
+	markPublished() {
+		_published = clone(_items);
+		_dirty = false;
 	}
 };

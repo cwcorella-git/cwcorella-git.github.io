@@ -89,8 +89,7 @@ src/lib/admin/draft.ts               — draftStore (localStorage draft persiste
 src/lib/components/Sky.svelte        — CSS var time-of-day lighting (no canvas)
 src/lib/components/AdminDrawer.svelte
 src/lib/components/AdminToolbar.svelte
-src/lib/components/SettingsPanel.svelte — mid-session PAT/key/mode update + logout
-src/lib/components/ThemePanel.svelte    — sky / ink picker dropdown
+src/lib/components/KeysTab.svelte — mid-session PAT/key/mode update + logout
 src/lib/components/BookForm.svelte
 src/lib/components/DocReader.svelte
 src/lib/components/HomeEditor.svelte
@@ -144,3 +143,7 @@ Rocks in the garden (sky) and any non-interactive click (ink) open a box; admin 
 - PRF passed on the operator's iPhone 2026-12-14; the test page is removed.
 - Passkey sign-in: Settings > passkey sign-in saves content key, PAT and library token, encrypted under the passkey's PRF output, to the public `static/passkey.json`; the login dialog then offers "unlock with passkey" (`src/lib/admin/passkey.ts`). Verified in emulated Chrome; **not yet used for real**. After a PAT or key change, press "update saved keys".
 - Nav links collapse into a menu when they do not fit.
+
+## 2026-12-17: one admin panel
+
+Theme, nav, scene and admin buttons became `⊙` (`AdminPanel.svelte`: look / nav / keys tabs, one `publish`) plus `◐` for everyone. `ThemePanel` is gone. Operator's picks: three tabs, a dark toggle for visitors, one publish.

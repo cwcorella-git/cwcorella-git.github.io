@@ -43,9 +43,6 @@ export interface Palette {
 	// Full library-body colour set, overriding the derived defaults in
 	// lib-prose.css. Only `ink` has one: VG's exact neutrals (rulings R8).
 	libProse?: Partial<Record<'text' | 'strong' | 'soft' | 'dim' | 'rule' | 'code-bg' | 'pre-bg' | 'ext' | 'mention', string>>;
-	// Swatch preview colours shown in ThemePanel
-	swatchBg: string;
-	swatchBorder: string;
 }
 
 export const PALETTES: Record<PaletteName, Palette> = {
@@ -67,8 +64,6 @@ export const PALETTES: Record<PaletteName, Palette> = {
 		darkPanelDay:   [20,  55,  130],
 		darkPanelNight: [120, 170, 240],
 		accent: '#2456a8',
-		swatchBg:     '#b0c4dc',
-		swatchBorder: '#5890d0',
 	},
 	ink: {
 		label: 'ink',
@@ -96,8 +91,6 @@ export const PALETTES: Record<PaletteName, Palette> = {
 			rule: '#525252', 'code-bg': '#262626', 'pre-bg': '#171717',
 			ext: '#4ade80', mention: '#f472b6',
 		},
-		swatchBg:     '#0a0a0a',
-		swatchBorder: '#60a5fa',
 	},
 };
 

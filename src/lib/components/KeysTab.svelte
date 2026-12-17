@@ -6,30 +6,6 @@
 	import { sealContentKey } from '$lib/admin/tlock';
 	import { toast } from '$lib/admin/toast.svelte';
 	import PasskeySave from './PasskeySave.svelte';
-	import { glassTune, setGlass, resetGlass, glassJson, type GlassTune } from '$lib/admin/glassTune.svelte';
-
-	let glassPublishing = $state(false);
-	async function publishGlass() {
-		if (!adminState.pat) { toast.error('No PAT loaded — cannot commit.'); return; }
-		glassPublishing = true;
-		try {
-			await commitFiles(adminState.pat, [{ path: 'static/glass.json', content: glassJson() }], 'chore(glass): site-wide glass settings');
-			toast.success('Glass saved for everyone — live after the next deploy.');
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : 'Save failed.');
-		} finally {
-			glassPublishing = false;
-		}
-	}
-
-	const GLASS_SLIDERS: { key: keyof GlassTune; label: string; min: number; max: number; step: number; unit: string }[] = [
-		{ key: 'card',     label: 'card opacity', min: 0,   max: 3,  step: 0.05, unit: '×' },
-		{ key: 'cardBlur', label: 'card blur',    min: 0,   max: 48, step: 1,    unit: 'px' },
-		{ key: 'border',   label: 'borders',      min: 0,   max: 3,  step: 0.05, unit: '×' },
-		{ key: 'menu',     label: 'menu opacity', min: 0.2, max: 1.4, step: 0.02, unit: '×' },
-		{ key: 'menuBlur', label: 'menu blur',    min: 0,   max: 48, step: 1,    unit: 'px' },
-	];
-
 	let { onLogoutRequest }: { onLogoutRequest: () => void } = $props();
 
 	// ── PAT section ───────────────────────────────────────────────────────────
@@ -126,8 +102,7 @@
 	}
 </script>
 
-<div class="panel popup-glass" role="dialog" aria-label="Admin settings">
-	<p class="panel-label">settings</p>
+<div class="tab">
 
 	<!-- PAT -->
 	<section class="section">
@@ -226,25 +201,6 @@
 		<p class="tlock-hint">locks key to drand · unlocks 2095-02-13</p>
 	</section>
 
-	<!-- Glass -->
-	<section class="section">
-		<p class="section-label">glass</p>
-		{#each GLASS_SLIDERS as sl (sl.key)}
-			<label class="slider-row">
-				<span class="slider-label">{sl.label}</span>
-				<input class="popup-range" type="range" min={sl.min} max={sl.max} step={sl.step} value={glassTune[sl.key]}
-					oninput={(e) => setGlass({ [sl.key]: +e.currentTarget.value })} />
-				<span class="slider-val">{glassTune[sl.key]}{sl.unit}</span>
-			</label>
-		{/each}
-		<div class="glass-actions">
-			<button class="glass-reset" onclick={resetGlass} title="back to the site's values">reset</button>
-			<button class="glass-reset" onclick={publishGlass} disabled={glassPublishing}>
-				{glassPublishing ? 'saving…' : 'save for everyone'}
-			</button>
-		</div>
-	</section>
-
 	<!-- Logout -->
 	<section class="section section-logout">
 		<button class="logout-btn" onclick={onLogoutRequest}>logout</button>
@@ -252,31 +208,7 @@
 </div>
 
 <style>
-	.panel {
-		position: absolute;
-		max-height: calc(100dvh - 5rem);
-		overflow-y: auto;
-		top: calc(100% + 0.6rem);
-		right: 0;
-		z-index: 100;
-		padding: 0.85rem 0.9rem;
-		max-height: calc(100vh - 5rem);
-		overflow-y: auto;
-		width: 240px;
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-	}
-
-	.panel-label {
-		font-family: var(--font-ui);
-		font-size: 0.52rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--clr-dark-text);
-		opacity: 0.5;
-		margin: 0 0 0.1rem;
-	}
+	.tab { display: flex; flex-direction: column; gap: 0.9rem; }
 
 	.section {
 		display: flex;
@@ -292,30 +224,6 @@
 		color: var(--clr-dark-text);
 		opacity: 0.45;
 		margin: 0;
-	}
-
-	.slider-row {
-		display: grid;
-		grid-template-columns: 5.2rem 1fr 2.6rem;
-		align-items: center;
-		gap: 0.4rem;
-		font-family: var(--font-ui);
-		font-size: 0.62rem;
-		color: var(--clr-dark-text);
-	}
-	.slider-val { text-align: right; opacity: 0.7; font-variant-numeric: tabular-nums; }
-	.glass-actions { display: flex; justify-content: flex-end; gap: 0.4rem; }
-	.glass-reset:disabled { opacity: 0.5; cursor: default; }
-	.glass-reset {
-		background: none;
-		border: 1px solid rgba(var(--dark-panel-rgb), 0.2);
-		color: var(--clr-dark-text);
-		font-family: var(--font-ui);
-		font-size: 0.55rem;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		padding: 0.2rem 0.6rem;
-		cursor: pointer;
 	}
 
 	.field-row {
