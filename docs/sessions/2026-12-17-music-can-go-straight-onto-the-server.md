@@ -47,3 +47,54 @@ cold reads time out. `wma` is not an accepted type.
 **Player check finished (after the compact):** `docs/music-player-baseline.md`. It advises adding track, disc, date and album-artist tags on the server before any import, since tags are read once. Nothing imported.
 
 **Storage moved (operator: music belongs on `/data`):** `/home/user/music-container` is now a symlink to `/data/music-container` (checksums matched, old copy removed, service `/livez` 200). Playback through the symlink not yet tried. 1.2 TB free there, so size no longer limits the import.
+
+## 3. The import needed a page change as well as tags (after the second compact)
+
+Operator: "yes, add the tags and import the whole folder".
+
+| # | item | state |
+|---|---|---|
+| 1 | Baseline check of the player | **done** — `68ab0b2` |
+| 2 | Music container on `/data`, symlinked | **done** — machine change, no commit |
+| 3 | Keep track, disc, date, album-artist tags | **done** — library-api `9d885cd`, service restarted, `/livez` 200 |
+| 4 | `/music` lists and plays by artist, album, disc, track | **done** — `698940d`, 585 tests, deploy succeeded |
+| 5 | Copy MUSIC to `/data/music-staging`, import it | **in progress** — copy running; importer library-api `16bb2e1`, not yet run |
+| 6 | Player bugs (stuck expired link, "play next" duplicate, row pause restarts) | **proposed** |
+| 7 | ogg/opus durations; test real aac | **proposed** — none of those types on the card |
+
+Stored tags alone would not have ordered anything: the page sorted audio by date and grouped it by month and
+ignored the track number. On `/music` only, the year/month headings, the year jump bar and the newest/oldest
+button are replaced or gone.
+
+The "size is the constraint" framing in section 2 was wrong: it never considered `/data`, which the operator
+pointed out. The photos container (24 GB) is still on the SSD, not moved.
+
+## Open (current)
+
+- Never verified: the new grouping on screen (unit test and build only); playback through the symlink; tag keys
+  from real files after the restart; the page on a phone.
+- Untagged tracks group under "unknown artist" / "no album". The importer keeps each file's folder path in
+  `exif_json.SourcePath`, which the page does not read yet.
+- Proposed earlier, not asked: import `added/Contracts` into papers.
+
+## Resume here
+
+Row 5. Background command `b9wdmexx1` in this session: rsync from
+`laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/` (read-only) to `/data/music-staging/`, audio files only,
+about 52 GB, slow (522 MB at the time of writing). Output:
+`/tmp/claude-1000/-home-user-Projects-cwcorella-git-github-io/41405496-6242-489e-813f-90d3404e7103/tasks/b9wdmexx1.output`
+ends in `COPY DONE`, a file count (expect about 1587) and a size. If it died, rerun the same rsync; it resumes:
+
+    rsync -a --prune-empty-dirs --partial --include='*/' --include='*.[mM][pP]3' --include='*.[mM]4[aA]' \
+      --include='*.[wW][aA][vV]' --include='*.[wW][mM][aA]' --include='*.[fF][lL][aA][cC]' --include='*.[oO][gG][gG]' \
+      --include='*.[oO][pP][uU][sS]' --include='*.[aA][aA][cC]' --exclude='*' \
+      laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/ /data/music-staging/
+
+When it is done:
+
+    /data/library-api/venv/bin/python /home/user/Projects/library-api/scripts/import_music.py
+
+It moves staged files into the container (never the card's), converts the 2 wma to FLAC, skips anything trashed,
+re-reads tags on every record, checksums the store and prints `RESULT` and `TAGS`. Failures go to
+`/data/music-import-failed.txt` (real file names: keep it out of git). Then play a track through the API or ask
+the operator to, and remove `/data/music-staging` once nothing failed. No unlanded work.
