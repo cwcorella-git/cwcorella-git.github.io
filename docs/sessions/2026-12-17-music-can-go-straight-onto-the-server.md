@@ -58,7 +58,7 @@ Operator: "yes, add the tags and import the whole folder".
 | 2 | Music container on `/data`, symlinked | **done** — machine change, no commit |
 | 3 | Keep track, disc, date, album-artist tags | **done** — library-api `9d885cd`, service restarted, `/livez` 200 |
 | 4 | `/music` lists and plays by artist, album, disc, track | **done** — `698940d`, 585 tests, deploy succeeded |
-| 5 | Copy MUSIC to `/data/music-staging`, import it | **in progress** — copy running; importer library-api `16bb2e1`, not yet run |
+| 5 | Copy MUSIC to `/data/music-staging`, import it | **blocked** — on the operator moving the card to a better reader; 224 of about 1587 files staged; importer library-api `16bb2e1` not run |
 | 6 | Player bugs (stuck expired link, "play next" duplicate, row pause restarts) | **proposed** |
 | 7 | ogg/opus durations; test real aac | **proposed** — none of those types on the card |
 
@@ -99,32 +99,32 @@ Checked: `/resources` scrolled, desktop and 390px widths, local build in Chrome.
 (`/music`, `/photos`, `/library`, `/journals`), back-button scroll restore, the year/letter jumps, overlay scroll
 lock, a real phone.
 
+## 5. The slow copy was the card side, not the network
+
+My first estimate (about 9 h for the whole folder) was wrong by far. After 10.5 h it had 224 files, 10.9 GB.
+Laptop to workstation did about 30 MB/s on a 20 MB test; the laptop's `rsync` sat in disk wait, and a 20 s sample
+of `mmcblk0` showed about 57 KB/s with the device fully busy. The laptop's journal has repeated PCIe timeouts on
+`0000:00:1c.0`; that this is the card reader is inferred, and a failing card is not ruled out. A check that the
+file count was rising would not have shown this: only a rate measurement did.
+
 ## Resume here
 
-(Updated after section 4. At 19:51 UTC the copy was alive and progressing: 210 of about 1587 files, 9.7 GB of about 52 GB, about 9 h after it started. Much slower than hoped; at that average it needs more than a day. Cause not diagnosed.)
+Row 5, waiting on the operator: they are moving the card (unmounted safely; nothing on the laptop held it open)
+to a USB reader or another machine. **Nothing is running in the background** (`b9wdmexx1` stopped).
 
-Row 5. Background command `b9wdmexx1` in this session: rsync from
-`laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/` (read-only) to `/data/music-staging/`, audio files only,
-about 52 GB, slow (522 MB at the time of writing). Output:
-`/tmp/claude-1000/-home-user-Projects-cwcorella-git-github-io/41405496-6242-489e-813f-90d3404e7103/tasks/b9wdmexx1.output`
-ends in `COPY DONE`, a file count (expect about 1587) and a size. If it died, rerun the same rsync; it resumes:
+1. Find the mount path (it was `laptop.tail770fc2.ts.net:/media/user/3961-3235`). Card stays read-only to agents.
+2. Before copying, measure the read rate (sample `/proc/diskstats` over 20 s during a read). If still slow, treat
+   the card as failing: tell the operator, and propose copying irreplaceable folders off first.
+3. Resume (finished files are skipped):
 
-    rsync -a --prune-empty-dirs --partial --include='*/' --include='*.[mM][pP]3' --include='*.[mM]4[aA]' \
-      --include='*.[wW][aA][vV]' --include='*.[wW][mM][aA]' --include='*.[fF][lL][aA][cC]' --include='*.[oO][gG][gG]' \
-      --include='*.[oO][pP][uU][sS]' --include='*.[aA][aA][cC]' --exclude='*' \
-      laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/ /data/music-staging/
+       rsync -a --prune-empty-dirs --partial --include='*/' --include='*.[mM][pP]3' --include='*.[mM]4[aA]' \
+         --include='*.[wW][aA][vV]' --include='*.[wW][mM][aA]' --include='*.[fF][lL][aA][cC]' --include='*.[oO][gG][gG]' \
+         --include='*.[oO][pP][uU][sS]' --include='*.[aA][aA][cC]' --exclude='*' \
+         laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/ /data/music-staging/
 
-When it is done:
+4. Then `/data/library-api/venv/bin/python /home/user/Projects/library-api/scripts/import_music.py`. It moves staged
+   files into the container, converts the 2 wma to FLAC, re-reads tags, checksums, prints `RESULT`/`TAGS`; failures
+   go to `/data/music-import-failed.txt` (real file names: keep out of git). Then play a track (or ask the operator
+   to), and remove `/data/music-staging` once nothing failed.
 
-    /data/library-api/venv/bin/python /home/user/Projects/library-api/scripts/import_music.py
-
-It moves staged files into the container (never the card's), converts the 2 wma to FLAC, skips anything trashed,
-re-reads tags on every record, checksums the store and prints `RESULT` and `TAGS`. Failures go to
-`/data/music-import-failed.txt` (real file names: keep it out of git). Then play a track through the API or ask
-the operator to, and remove `/data/music-staging` once nothing failed. No unlanded work: site `47ac32d` is pushed and deployed.
-
-**Copy stopped later on 2026-12-17 (operator).** It was limited by card reads: about 57 KB/s in a 20 s sample,
-while the laptop link did about 30 MB/s. The laptop logs PCIe timeouts; whether that is the reader or the card is
-not established. `b9wdmexx1` is stopped, 224 files are in staging, nothing imported. The operator is moving the card
-to a USB reader or another machine; then check the mount path, test the read speed, and rerun the rsync above.
-
+No unlanded work.
