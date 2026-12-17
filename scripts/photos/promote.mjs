@@ -47,8 +47,8 @@ const secret = Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
 if (!secret) { console.error('no key on stdin'); process.exit(1); }
 
 const sealer = await makeSealer(secret, opt.mode);
-// --collection photos|memes: same capsule layout, own folder (keep in step with src/lib/photos/collections.ts repoDir)
-if (!['photos', 'memes'].includes(opt.collection)) { console.error('--collection must be photos or memes'); process.exit(2); }
+// --collection photos|memes|avatars: same capsule layout, own folder (keep in step with src/lib/photos/collections.ts repoDir)
+if (!['photos', 'memes', 'avatars'].includes(opt.collection)) { console.error('--collection must be photos, memes or avatars'); process.exit(2); }
 const PHOTOS = join(resolve(opt.repo), 'static/docs/private', opt.collection);
 const sha = (u8) => createHash('sha256').update(u8).digest('hex');
 const files = paths.flatMap((p) => walk(resolve(p)));

@@ -5,7 +5,7 @@ import { adminState } from '$lib/admin/state.svelte';
 import { makeSealer, type Sealer } from './seal.mjs';
 import type { PhotoEntry } from './photosLogic';
 import { makeContainerApi, describeContainerError } from './containerApi';
-import { PHOTOS, MEMES, MUSIC, type Collection } from './collections';
+import { PHOTOS, MEMES, AVATARS, MUSIC, type Collection } from './collections';
 import { isStale } from './resync';
 import { makeUploadQueue } from './uploadQueue.svelte';
 import { containerToEntry, retagBody, type RawPhoto, type EditableUser } from './containerLogic';
@@ -225,5 +225,6 @@ export function makePhotoState(coll: Collection) {
 
 export const photoState = makePhotoState(PHOTOS);
 export const memeState = makePhotoState(MEMES);
+export const avatarState = makePhotoState(AVATARS);
 export const musicState = makePhotoState(MUSIC);
-export const stateFor = (c: Collection): PhotoState => (c.id === 'memes' ? memeState : c.id === 'music' ? musicState : photoState);
+export const stateFor = (c: Collection): PhotoState => (c.id === 'memes' ? memeState : c.id === 'avatars' ? avatarState : c.id === 'music' ? musicState : photoState);
