@@ -149,3 +149,5 @@ Rocks in the garden (sky) and any non-interactive click (ink) open a box; admin 
 ## 2026-12-17: one admin panel
 
 Theme, nav, scene and admin buttons became `⊙` (`AdminPanel.svelte`: look / nav / keys tabs, one `publish`) plus `◐` for everyone. `ThemePanel` is gone. Operator's picks: three tabs, a dark toggle for visitors, one publish.
+
+**Papers** (`/papers`, admin): view-only documents on library-api; categories and tags. PDFs are drawn with pdfjs-dist (legacy build, loaded on open). See CLAUDE.md, fourth exception.

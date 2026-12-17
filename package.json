@@ -31,6 +31,7 @@
 		"compromise": "^14.15.0",
 		"drand-client": "^1.4.2",
 		"katex": "^0.16.47",
+		"pdfjs-dist": "^6.5.438",
 		"rehype-katex": "^7.0.1",
 		"rehype-raw": "^7.0.0",
 		"rehype-sanitize": "^6.0.0",

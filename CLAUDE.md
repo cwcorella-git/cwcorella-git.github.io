@@ -57,6 +57,14 @@ the private key is `private.enc`, under the content key. Notes that look like th
 operator taps include or keep out on the page. So `main` moves on its own: pull before pushing.
 Spec: `docs/superpowers/specs/2026-12-12-shared-journals.md`.
 
+### The fourth acknowledged exception: `/papers` (decided 2026-12-17)
+
+View-only storage for the operator's paperwork (tax, medical, pay, bank), on library-api (`/papers*`,
+`backend/api/papers.py`, files under `/home/user/papers-container`, unencrypted, operator token only). Same
+containment as `/photos`: admin-gated, no public dependency. **No document, file name or extracted text goes
+into either repo, a commit message, a session doc or a test fixture.** The source folder is on the laptop
+(external drive) and is read-only to agents.
+
 ## Stack
 
 | Layer | Choice |
