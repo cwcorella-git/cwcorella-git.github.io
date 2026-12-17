@@ -34,3 +34,15 @@ real browser against a temporary service with an invented PDF. The laptop folder
 ## Resume here
 
 Nothing queued or running. Waiting on the operator to open cwcorella.com/papers.
+
+## Later the same day
+
+| # | item | state |
+|---|---|---|
+| 5 | Viewer: two scrollbars, PDF would not scroll | **done, deployed** — `a84edc8` |
+| 6 | Import the card's `COMPANY` folder under category `Company` | **done** — 19 files, checksums verified, all viewable; 108 stored |
+| 7 | The card's `added/Contracts` (21 files) | **proposed** — not imported, not asked for |
+
+The operator now moves imported folders into `added/` at the card root. Every document in `added/PAPERWORK`
+(94) is in the container. The scroll fix was checked in Chrome with a real touch sequence and a wheel, not on
+the operator's device. Music is a separate doc: `2026-12-17-music-can-go-straight-onto-the-server.md`.
