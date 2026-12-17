@@ -22,6 +22,10 @@ export interface PhotoEntry {
 	added: string;
 	/** Sound only: length in seconds (from the file's own tags). */
 	durationSec?: number;
+	/** Sound only: position on the record, and whose record it is. */
+	discNo?: number;
+	trackNo?: number;
+	albumArtist?: string;
 	/** Where the bytes live: the private container (editable) or the sealed capsule (read-only). */
 	source?: 'container' | 'capsule';
 }
@@ -169,6 +173,28 @@ export function groupTimeline(entries: PhotoEntry[], newestFirst = true): YearGr
 	if (newestFirst) out.reverse();
 	if (undated.length) out.push({ key: 'undated', label: 'undated', count: undated.length, months: [{ key: 'undated', label: 'no date', items: newestFirst ? undated.reverse() : undated }] });
 	return out;
+}
+
+// ── sound: artist sections containing albums, in record order ──
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+/** A missing name sorts after every real one. */
+const byNameBlankLast = (a: string, b: string) => Number(!a) - Number(!b) || byName(a, b);
+const trackOrder = (a: PhotoEntry, b: PhotoEntry) =>
+	(a.discNo ?? 1) - (b.discNo ?? 1) || (a.trackNo ?? Infinity) - (b.trackNo ?? Infinity) || byName(a.title || a.orig.name, b.title || b.orig.name) || a.id.localeCompare(b.id);
+
+/** The same section shape as the timeline, so the list, lazy rendering and the play queue need no second path. */
+export function groupAlbums(entries: PhotoEntry[]): YearGroup[] {
+	const artists = new Map<string, Map<string, PhotoEntry[]>>();
+	for (const e of entries) {
+		const artist = e.albumArtist || e.people[0] || '';
+		const albums = artists.get(artist) ?? artists.set(artist, new Map()).get(artist)!;
+		(albums.get(e.album) ?? albums.set(e.album, []).get(e.album)!).push(e);
+	}
+	return [...artists].sort((a, b) => byNameBlankLast(a[0], b[0])).map(([artist, albums]) => {
+		const months = [...albums].sort((a, b) => byNameBlankLast(a[0], b[0]))
+			.map(([album, items]) => ({ key: `${artist}\u0000${album}`, label: album || 'no album', items: items.sort(trackOrder) }));
+		return { key: `artist:${artist}`, label: artist || 'unknown artist', count: months.reduce((n, m) => n + m.items.length, 0), months };
+	});
 }
 
 // ── wording ──

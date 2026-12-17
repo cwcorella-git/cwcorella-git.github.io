@@ -21,6 +21,14 @@ export interface EditableUser {
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** Track and disc tags come as 3, "3" or "3/12". */
+const position = (...vs: unknown[]): number | null => {
+	for (const v of vs) {
+		const n = parseInt(String(v ?? ''), 10);
+		if (n > 0) return n;
+	}
+	return null;
+};
 
 export function containerToEntry(r: RawPhoto): PhotoEntry {
 	const u = r.user ?? {};
@@ -40,6 +48,8 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 	const audio = str(x.Artist) || str(x.Album) || str(x.Title) || num(x.Duration) !== null || str(x.Genre);
 	const tagTitle = str(x.Title), tagArtist = str(x.Artist), tagAlbum = str(x.Album), tagGenre = str(x.Genre).toLowerCase();
 	const dur = num(x.Duration);
+	const trackNo = position(x.Track, x.TrackNumber), discNo = position(x.DiscNumber, x.PartOfSet);
+	const albumArtist = str(x.AlbumArtist) || str(x.Albumartist) || str(x.Band);
 	return {
 		v: 1, id: r.id,
 		taken: d.taken, precision: d.precision, dateSource: d.dateSource,
@@ -51,6 +61,9 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 		orig: { name: r.name, bytes: r.bytes, width: r.width, height: r.height, sha256: r.sha256 },
 		ar: r.promoted ? { display: r.promoted.display, original: r.promoted.original } : null,
 		...(dur !== null ? { durationSec: dur } : {}),
+		...(trackNo !== null ? { trackNo } : {}),
+		...(discNo !== null ? { discNo } : {}),
+		...(albumArtist ? { albumArtist } : {}),
 		added: r.added.slice(0, 10),
 		source: 'container'
 	};

@@ -15,7 +15,7 @@
 	import { player } from '$lib/music/player.svelte';
 	import { stamp } from '$lib/music/queueLogic';
 	import {
-		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough,
+		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, groupAlbums,
 		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState
 	} from '$lib/photos/photosLogic';
 
@@ -45,7 +45,7 @@
 	const hidden = $derived(stillHidden(coll.hiddenByDefault, revealed));
 
 	const shown = $derived(filterEntries(all, filter, hidden));
-	const groups = $derived(groupTimeline(shown, newestFirst));
+	const groups = $derived(coll.kind === 'audio' ? groupAlbums(shown) : groupTimeline(shown, newestFirst));
 	// everything that may be seen right now: counts and choices come from this, never from hidden photos
 	const pool = $derived(all.filter((e) => !isHidden(e, filter.include, hidden)));
 	const allTags = $derived(countBy(all, (e) => e.tags));
@@ -221,7 +221,9 @@
 					<button class="btn" class:on={panelOpen || activeCount > 0} onclick={() => (panelOpen = !panelOpen)} aria-expanded={panelOpen}>
 						filters{activeCount ? ` · ${activeCount}` : ''}
 					</button>
-					<button class="btn" onclick={() => (newestFirst = !newestFirst)} title="sort order">{newestFirst ? 'newest first' : 'oldest first'}</button>
+					{#if coll.kind !== 'audio'}
+						<button class="btn" onclick={() => (newestFirst = !newestFirst)} title="sort order">{newestFirst ? 'newest first' : 'oldest first'}</button>
+					{/if}
 					{#if coll.kind === 'image'}
 						<button class="btn" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelecting() : (selecting = true))}>{selecting ? 'done' : 'select'}</button>
 					{/if}
@@ -337,7 +339,7 @@
 					</div>
 				{/if}
 
-				{#if groups.length > 1}
+				{#if groups.length > 1 && coll.kind !== 'audio'}
 					<nav class="years" aria-label="jump to year">
 						{#each groups as g (g.key)}
 							<button class="yr" onclick={() => jump(g.key)}>{g.label}<span class="n">{g.count}</span></button>

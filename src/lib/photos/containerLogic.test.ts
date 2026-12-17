@@ -1,3 +1,4 @@
+import { groupAlbums } from './photosLogic';
 import { describe, it, expect } from 'vitest';
 import { containerToEntry, acceptFiles, payloadFromForm, formFromEntry, type RawPhoto, retagBody, type RawPhoto } from './containerLogic';
 
@@ -98,5 +99,22 @@ describe('a video with no date of its own', () => {
 		const e = containerToEntry({ id: 'v', sha256: 'v', name: 'PXL_20250212_013127039.mp4', bytes: 1, ext: 'mp4', mtimeMs: Date.parse('2025-07-30'),
 			added: '2026-12-14', width: null, height: null, exif: { CreateDate: '1904:01:01 00:00:00+00:00' }, user: {}, promoted: null, deriveError: null, trashed: false });
 		expect([e.taken?.slice(0, 10), e.dateSource]).toEqual(['2025-02-12', 'filename']);
+	});
+});
+
+describe('groupAlbums', () => {
+	const t = (id: string, exif: Record<string, unknown>) =>
+		containerToEntry({ id, sha256: id, name: `${id}.mp3`, bytes: 1, ext: 'mp3', mtimeMs: null, added: '2026-12-17', width: null, height: null, exif, user: {}, promoted: null, deriveError: null, trashed: false });
+	it('orders by artist, album, disc and track, blanks last', () => {
+		const g = groupAlbums([
+			t('a', { Artist: 'B', Album: 'x', Track: '10/12' }),
+			t('b', { Artist: 'B', Album: 'x', TrackNumber: 2 }),
+			t('c', { Artist: 'B', Album: 'x', Track: 1, PartOfSet: '2/2' }),
+			t('d', {}),
+			t('e', { Artist: 'guest', AlbumArtist: 'A', Album: 'y' })
+		]);
+		expect(g.map((s) => s.label)).toEqual(['A', 'B', 'unknown artist']);
+		expect(g[1].months[0].items.map((e) => e.id)).toEqual(['b', 'a', 'c']);
+		expect(g[1].count).toBe(3);
 	});
 });
