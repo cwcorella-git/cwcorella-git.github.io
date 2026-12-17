@@ -112,7 +112,7 @@
 	});
 	$effect(() => {
 		if (!sentinel || !hasMore) return;
-		const io = new IntersectionObserver(([hit]) => { if (hit.isIntersecting) renderCount += CHUNK; }, { rootMargin: '1500px' });
+		const io = new IntersectionObserver(([hit]) => { if (hit.isIntersecting) renderCount += CHUNK; }, { root: sentinel.closest('.page-content'), rootMargin: '1500px' });
 		io.observe(sentinel);
 		return () => io.disconnect();
 	});
@@ -461,7 +461,7 @@
 	.years { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 1.5rem; }
 	.yr { background: none; border: 1px solid var(--glass-border); border-radius: 2px; cursor: pointer; padding: 0.3rem 0.55rem; font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.08em; color: var(--clr-text); }
 
-	.year { content-visibility: auto; contain-intrinsic-size: auto 600px; margin-bottom: 1.5rem; scroll-margin-top: 4.5rem; }
+	.year { content-visibility: auto; contain-intrinsic-size: auto 600px; margin-bottom: 1.5rem; scroll-margin-top: 0.5rem; }
 	h2 { font-family: var(--font-ui); font-weight: 500; font-size: 1.1rem; letter-spacing: 0.04em; color: var(--clr-text); margin: 1.2rem 0 0.2rem; }
 	h3 { font-family: var(--font-ui); font-weight: 400; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--clr-text); opacity: 0.7; margin: 0.9rem 0 0.4rem; }
 	.tracks { list-style: none; margin: 0; padding: 0; }
@@ -480,7 +480,7 @@
 	.cell:disabled { opacity: 0.35; cursor: default; }
 	.cell.picked { outline: 3px solid var(--clr-text); outline-offset: -3px; }
 	.cell.picked::after { content: '✓'; position: absolute; left: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px #000; }
-	.bulk { position: sticky; top: 4rem; z-index: 4; border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.7rem; margin-bottom: 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); display: flex; flex-direction: column; gap: 0.5rem; }
+	.bulk { position: sticky; top: 0.5rem; z-index: 4; border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.7rem; margin-bottom: 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); display: flex; flex-direction: column; gap: 0.5rem; }
 	.bulk .chips { margin: 0; }
 	.tagin { flex: 1 1 10rem; width: auto; min-width: 0; }
 	.fav { position: absolute; right: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.8); font-size: 0.9rem; }

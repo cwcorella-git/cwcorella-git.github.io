@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import favicon from '$lib/assets/favicon.svg';
 	import { page } from '$app/stores';
+	import { afterNavigate } from '$app/navigation';
 	import { adminState, bookFormState, writeQueue, ADMIN_SEQUENCE } from '$lib/admin/state.svelte';
 	import { navState } from '$lib/nav/navState.svelte';
 	import { visibleItems } from '$lib/nav/navLogic';
@@ -55,6 +56,20 @@
 		};
 	});
 	let buffer = '';
+	// The page scrolls inside .page-content, which starts below the header, so
+	// nothing passes behind it. SvelteKit only resets the window's scroll, so the
+	// same is done here for that box.
+	let navHeight = $state(0);
+	let scroller = $state<HTMLElement>();
+	afterNavigate(({ from, to, type }) => {
+		if (from?.url.pathname === to?.url.pathname) return;
+		if (type !== 'popstate') scroller?.scrollTo(0, 0);
+		scroller?.focus({ preventScroll: true }); // arrow and space keys scroll it
+	});
+	export const snapshot = {
+		capture: () => scroller?.scrollTop ?? 0,
+		restore: (top: number) => requestAnimationFrame(() => scroller?.scrollTo(0, top))
+	};
 	let logoutConfirmOpen = $state(false);
 
 	async function confirmLogout() {
@@ -126,7 +141,7 @@
 	/>
 {/if}
 
-<nav data-glass>
+<nav data-glass bind:offsetHeight={navHeight}>
 	<div class="nav-items">
 		<div class="nav-slot" bind:this={navSlot}>
 			<div class="nav-links" class:collapsed={navCollapsed} bind:this={navRow}>
@@ -169,7 +184,7 @@
 	<AdminPanel onLogoutRequest={() => (logoutConfirmOpen = true)} />
 {/if}
 
-<div class="page-content">
+<div class="page-content" tabindex="-1" bind:this={scroller} style:top={navHeight ? `${navHeight}px` : null}>
 	{@render children()}
 	{#if player.current}<div class="music-gap" aria-hidden="true"></div>{/if}
 </div>
@@ -371,7 +386,16 @@
 	nav a:hover { opacity: 1; }
 	nav a.active { opacity: 1; }
 
-	.page-content { display: contents; }
+	/* No z-index: a stacking context here would trap the overlays under the header. */
+	.page-content {
+		position: absolute;
+		inset: 4.2rem 0 0 0;
+		overflow-y: auto;
+		outline: none;
+	}
+	.page-content :global(.page) { padding-top: 0; min-height: 100%; }
+	/* overlays lock scrolling on body or html; this box has to follow */
+	:global(body[style*='overflow: hidden']) .page-content { overflow: hidden; }
 
 	/* ── logout confirmation modal ─────────────────────────── */
 	.logout-backdrop {

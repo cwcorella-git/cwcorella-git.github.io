@@ -13,7 +13,7 @@
 			if (!hit.isIntersecting) return;
 			io.disconnect();
 			photoState.thumb(id, source).then((u) => (src = u)).catch(() => (failed = true));
-		}, { rootMargin: '600px' });
+		}, { root: el.closest('.page-content'), rootMargin: '600px' });
 		io.observe(el);
 		return () => io.disconnect();
 	});

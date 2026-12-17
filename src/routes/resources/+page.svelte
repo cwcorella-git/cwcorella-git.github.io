@@ -55,11 +55,12 @@
 		const first = flat.find((r) => guideLetter(r.name) === seek);
 		return first ? document.getElementById(idOf(first)) : null;
 	}
+	const scroller = () => document.querySelector<HTMLElement>('.page-content')!;
 	function scrollToEl(el: HTMLElement | null, smooth: boolean) {
-		if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 80, behavior: smooth ? 'smooth' : 'auto' });
+		if (el) scroller().scrollTo({ top: el.getBoundingClientRect().top - scroller().getBoundingClientRect().top + scroller().scrollTop - 16, behavior: smooth ? 'smooth' : 'auto' });
 	}
 	function seekTo(seek: string | null) {
-		if (seek === null) window.scrollTo({ top: 0, behavior: 'smooth' });
+		if (seek === null) scroller().scrollTo({ top: 0, behavior: 'smooth' });
 		else scrollToEl(targetFor(seek), true);
 	}
 	function scrubTo(i: number) {
@@ -77,7 +78,7 @@
 			let current: string | null = rail[0]?.label ?? null;
 			for (const a of rail) {
 				const el = targetFor(a.seek!);
-				if (el && el.getBoundingClientRect().top <= 100) current = a.label;
+				if (el && el.getBoundingClientRect().top <= scroller().getBoundingClientRect().top + 36) current = a.label;
 			}
 			activeLabel = current;
 		});
@@ -89,7 +90,9 @@
 	<title>resources · cwcorella</title>
 </svelte:head>
 
-<svelte:window onkeydown={onKey} onscroll={track} onresize={track} />
+<svelte:window onkeydown={onKey} onresize={track} />
+<!-- scroll does not bubble; capture hears the page box -->
+<svelte:document onscrollcapture={track} />
 
 <div class="page" role="main">
 	<div class="inner" class:wide={url.tab === 'assets'} data-glass>
@@ -217,10 +220,10 @@
 	.list-and-rail { display: flex; align-items: flex-start; gap: 0.5rem; }
 	.body { flex: 1; min-width: 0; }
 	.rail-dock { position: sticky; top: 15vh; flex-shrink: 0; }
-	section { margin-bottom: 2.25rem; scroll-margin-top: 4.5rem; }
+	section { margin-bottom: 2.25rem; scroll-margin-top: 0.5rem; }
 	h2 { font-size: 1rem; font-weight: 500; margin: 0 0 0.5rem; }
 	.list { list-style: none; margin: 0; padding: 0; }
-	li { padding: 0.65rem 0; border-top: 1px solid var(--glass-border); scroll-margin-top: 4.5rem; }
+	li { padding: 0.65rem 0; border-top: 1px solid var(--glass-border); scroll-margin-top: 0.5rem; }
 	li a { color: var(--clr-text); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 	.host { margin-left: 0.5rem; font-family: var(--font-ui); font-size: 0.68rem; opacity: 0.5; }
 	li p { margin: 0.2rem 0; font-size: 0.85rem; line-height: 1.45; opacity: 0.85; }

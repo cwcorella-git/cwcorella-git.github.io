@@ -54,6 +54,6 @@
 		.split { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 		.split:not(.open) section, .split.open nav { display: block; }
 		.split .back { display: none; }
-		nav { max-height: 75vh; overflow-y: auto; position: sticky; top: 4.5rem; }
+		nav { max-height: 75vh; overflow-y: auto; position: sticky; top: 0.5rem; }
 	}
 </style>

@@ -130,7 +130,7 @@
 	$effect(() => { void [filter.query, filter.type, filter.store, filter.cost, filter.license, filter.family, sort, project, mark]; limit = STEP; });
 
 	function more(node: HTMLElement) {
-		const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) limit += STEP; }, { rootMargin: '600px' });
+		const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) limit += STEP; }, { root: node.closest('.page-content'), rootMargin: '600px' });
 		seen.observe(node);
 		return { destroy: () => seen.disconnect() };
 	}
@@ -339,7 +339,7 @@
 	.note { margin-top: 2rem; }
 	@media (min-width: 900px) {
 		.layout.side { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-		.side .controls { flex-direction: column; flex-wrap: nowrap; position: sticky; top: 4.5rem; margin: 0; }
+		.side .controls { flex-direction: column; flex-wrap: nowrap; position: sticky; top: 0.5rem; margin: 0; }
 		.side .controls input, .side .controls select { flex: none; width: 100%; }
 	}
 </style>
