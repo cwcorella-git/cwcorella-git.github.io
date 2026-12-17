@@ -101,7 +101,7 @@ lock, a real phone.
 
 ## Resume here
 
-(Updated after section 4. Copy at 9.7G of about 52 GB; operator told it is still running.)
+(Updated after section 4. At 19:51 UTC the copy was alive and progressing: 210 of about 1587 files, 9.7 GB of about 52 GB, about 9 h after it started. Much slower than hoped; at that average it needs more than a day. Cause not diagnosed.)
 
 Row 5. Background command `b9wdmexx1` in this session: rsync from
 `laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/` (read-only) to `/data/music-staging/`, audio files only,
