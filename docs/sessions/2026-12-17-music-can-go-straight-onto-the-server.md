@@ -107,24 +107,38 @@ of `mmcblk0` showed about 57 KB/s with the device fully busy. The laptop's journ
 `0000:00:1c.0`; that this is the card reader is inferred, and a failing card is not ruled out. A check that the
 file count was rising would not have shown this: only a rate measurement did.
 
+## 6. A second reader was just as slow, so the whole card is being backed up
+
+Operator moved the card to a USB reader on the workstation. The desktop refused to mount it ("not authorized");
+mounted by hand, read-only, at `/mnt/card`. Raw reads were 4 to 6 MB/s, music files about 1 MB/s, and the first
+100 MB did not finish in 40 s. A second port gave the same raw figures. The reader reports USB 2.0, which would
+allow about 35 MB/s, so neither port nor reader explains it. A failing card is now the likelier cause; not proven.
+The kernel also reported the volume was not cleanly unmounted (no fsck run; nothing has written to it from here).
+
+Offered order, the operator picked "whole card, to /data". About 196 GB across five folders.
+
+| # | item | state |
+|---|---|---|
+| 9 | Back up the whole card to `/data` | **in progress** — service `card-backup`, started 22:08 |
+
+Row 5 is no longer blocked: it is the first stage of that service. At 22:13 it ran at about 2 MB/s (239 files,
+10.9 GB staged, no rsync errors): about 6 h for the music, about a day for everything, if the rate holds.
+
 ## Resume here
 
-Row 5, waiting on the operator: they are moving the card (unmounted safely; nothing on the laptop held it open)
-to a USB reader or another machine. **Nothing is running in the background** (`b9wdmexx1` stopped).
+Rows 5 and 9. **Running:** user service `card-backup` (script `/data/card-backup/copy.sh`, log
+`/data/card-backup/copy.log`, which holds real file names: keep out of git). Watcher `bw7kwroc8` exits when the
+music copy ends or the service stops. Do not reboot or unplug the reader.
 
-1. Find the mount path (it was `laptop.tail770fc2.ts.net:/media/user/3961-3235`). Card stays read-only to agents.
-2. Before copying, measure the read rate (sample `/proc/diskstats` over 20 s during a read). If still slow, treat
-   the card as failing: tell the operator, and propose copying irreplaceable folders off first.
-3. Resume (finished files are skipped):
+1. Read progress: `grep -v '^rsync' /data/card-backup/copy.log` (stage and exit lines) and
+   `grep -c '^rsync' /data/card-backup/copy.log` (errors). Order: music audio, import (only if the music copy
+   exits 0), `added`, `VIDEOS`, `PODCASTS`, `GAMING`, rest. Destination `/data/card-backup/files/`.
+2. After a failure or dropout: check the device name (`lsblk`; it was `/dev/sdc1`, it changes on replug),
+   `sudo umount -l /mnt/card`, `sudo mount -t exfat -o ro,uid=1000,gid=1000,umask=077 /dev/sdX1 /mnt/card`, then
+   rerun the same `systemd-run --user --unit=card-backup ... /bin/bash /data/card-backup/copy.sh`; finished files
+   are skipped. `systemctl --user reset-failed card-backup` first if the unit name is taken.
+3. Import: look for `RESULT`/`TAGS` in the log; failures in `/data/music-import-failed.txt`. Then play a track (or
+   ask the operator to), and remove `/data/music-staging` only once nothing failed and nothing unimported is left.
+4. When all done: compare file counts and sizes per folder with the card, then unmount.
 
-       rsync -a --prune-empty-dirs --partial --include='*/' --include='*.[mM][pP]3' --include='*.[mM]4[aA]' \
-         --include='*.[wW][aA][vV]' --include='*.[wW][mM][aA]' --include='*.[fF][lL][aA][cC]' --include='*.[oO][gG][gG]' \
-         --include='*.[oO][pP][uU][sS]' --include='*.[aA][aA][cC]' --exclude='*' \
-         laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/ /data/music-staging/
-
-4. Then `/data/library-api/venv/bin/python /home/user/Projects/library-api/scripts/import_music.py`. It moves staged
-   files into the container, converts the 2 wma to FLAC, re-reads tags, checksums, prints `RESULT`/`TAGS`; failures
-   go to `/data/music-import-failed.txt` (real file names: keep out of git). Then play a track (or ask the operator
-   to), and remove `/data/music-staging` once nothing failed.
-
-No unlanded work.
+No unlanded work. The coldstore drive dropped off when the card was moved (it was not unlocked or mounted).
