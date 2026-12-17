@@ -122,3 +122,9 @@ It moves staged files into the container (never the card's), converts the 2 wma 
 re-reads tags on every record, checksums the store and prints `RESULT` and `TAGS`. Failures go to
 `/data/music-import-failed.txt` (real file names: keep it out of git). Then play a track through the API or ask
 the operator to, and remove `/data/music-staging` once nothing failed. No unlanded work: site `47ac32d` is pushed and deployed.
+
+**Copy stopped later on 2026-12-17 (operator).** It was limited by card reads: about 57 KB/s in a 20 s sample,
+while the laptop link did about 30 MB/s. The laptop logs PCIe timeouts; whether that is the reader or the card is
+not established. `b9wdmexx1` is stopped, 224 files are in staging, nothing imported. The operator is moving the card
+to a USB reader or another machine; then check the mount path, test the read speed, and rerun the rsync above.
+
