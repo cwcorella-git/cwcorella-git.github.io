@@ -43,3 +43,5 @@ cold reads time out. `wma` is not an accepted type.
 1. Read `docs/music-player-baseline.md` (agent `aa84d3fa3a2e3fa1b`, running at compaction; it does not commit —
    commit the report once checked for real track names). If the file is missing, the agent did not finish.
 2. Then plan row 2 with the operator. Nothing else is running; no unlanded work.
+
+**Player check finished (after the compact):** `docs/music-player-baseline.md`. It advises adding track, disc, date and album-artist tags on the server before any import, since tags are read once. Nothing imported.
