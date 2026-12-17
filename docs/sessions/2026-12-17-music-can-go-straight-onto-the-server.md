@@ -77,7 +77,31 @@ pointed out. The photos container (24 GB) is still on the SSD, not moved.
   `exif_json.SourcePath`, which the page does not read yet.
 - Proposed earlier, not asked: import `added/Contracts` into papers.
 
+## 4. Nothing scrolls behind the header now, so the window no longer scrolls
+
+Operator, while the copy ran: no clear separation, content goes under the header. Choice offered; picked "content
+stops below" over a solid or denser header.
+
+| # | item | state |
+|---|---|---|
+| 8 | Page scrolls in a box below the header | **done** — `47ac32d`, 585 tests, deploy succeeded |
+
+`.page-content` (`+layout.svelte`) is now the scroll container: absolute, top = measured nav height, **no z-index**
+(a stacking context would trap overlays under the header). Consequences for anything written later:
+
+- `window.scrollY`/`scrollTo` and `<svelte:window onscroll>` do nothing. Scroll `.page-content`.
+- A lazy-load `IntersectionObserver` needs `root: el.closest('.page-content')` or its `rootMargin` is ignored.
+- Sticky offsets and `scroll-margin-top` count from under the header (now 0.5rem, not 4rem).
+- SvelteKit's scroll reset/restore only covers the window; the layout does it (`afterNavigate`, `snapshot`).
+- A phone's address bar no longer hides on scroll (stated in the option the operator picked).
+
+Checked: `/resources` scrolled, desktop and 390px widths, local build in Chrome. **Never checked:** signed-in pages
+(`/music`, `/photos`, `/library`, `/journals`), back-button scroll restore, the year/letter jumps, overlay scroll
+lock, a real phone.
+
 ## Resume here
+
+(Updated after section 4. Copy at 9.7G of about 52 GB; operator told it is still running.)
 
 Row 5. Background command `b9wdmexx1` in this session: rsync from
 `laptop.tail770fc2.ts.net:/media/user/3961-3235/MUSIC/` (read-only) to `/data/music-staging/`, audio files only,
@@ -97,4 +121,4 @@ When it is done:
 It moves staged files into the container (never the card's), converts the 2 wma to FLAC, skips anything trashed,
 re-reads tags on every record, checksums the store and prints `RESULT` and `TAGS`. Failures go to
 `/data/music-import-failed.txt` (real file names: keep it out of git). Then play a track through the API or ask
-the operator to, and remove `/data/music-staging` once nothing failed. No unlanded work.
+the operator to, and remove `/data/music-staging` once nothing failed. No unlanded work: site `47ac32d` is pushed and deployed.
