@@ -44,6 +44,13 @@
 		if (!adminState.active) { papers = []; open = null; blob = null; status = 'idle'; }
 	});
 
+	// Only the viewer scrolls while it is open, as the photo lightbox does.
+	$effect(() => {
+		if (!open) return;
+		document.documentElement.style.overflow = document.body.style.overflow = 'hidden';
+		return () => (document.documentElement.style.overflow = document.body.style.overflow = '');
+	});
+
 	const replace = (p: Paper) => (papers = papers.map((x) => (x.id === p.id ? p : x)));
 
 	async function view(p: Paper) {
@@ -162,6 +169,7 @@
 					<button class="btn light" type="submit">keep changes</button>
 					<button class="btn light" type="button" onclick={() => change({ deleted: !open?.deletedAt })}>{open.deletedAt ? 'restore' : 'to trash'}</button>
 				</form>
+				<div class="doc">
 				{#if open.also.length}
 					<p class="also">also filed as: {open.also.map((a) => `${a.category}/${a.name}`).join(', ')}</p>
 				{/if}
@@ -172,6 +180,7 @@
 				{:else}
 					<p class="also">fetching…</p>
 				{/if}
+				</div>
 			</div>
 		</div>
 	{/if}
@@ -199,8 +208,9 @@
 		background: none; border: 0; border-top: 1px solid var(--glass-border); padding: 0.65rem 0.25rem;
 	}
 	.name { font-family: var(--font-ui); font-size: 0.82rem; color: var(--clr-text); overflow-wrap: anywhere; }
-	.overlay { position: fixed; inset: 0; z-index: 500; background: rgba(0, 0, 0, 0.92); overflow-y: auto; }
-	.sheet { max-width: 900px; margin: 0 auto; padding: 0.75rem; }
+	.overlay { position: fixed; inset: 0; z-index: 500; background: rgba(0, 0, 0, 0.92); color-scheme: dark; }
+	.sheet { max-width: 900px; height: 100%; box-sizing: border-box; margin: 0 auto; padding: 0.75rem 0.75rem 0; display: flex; flex-direction: column; }
+	.doc { flex: 1; min-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
 	.light { color: #fff; border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.08); }
 	.title, .also { font-family: var(--font-ui); font-size: 0.75rem; color: #fff; overflow-wrap: anywhere; }
 	.title { flex: 1 1 10rem; }
