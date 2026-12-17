@@ -237,3 +237,28 @@ in asset-index): 74 are Godot addons with no listing link. Real signed-in save: 
 
 ## Resume here (latest)
 Nothing running. Not verified: import with a real `user-state.json` (laptop's file never seen); live page after deploy.
+
+## 9. Wrap-up (2026-12-17); replaces the "Resume here" blocks above
+
+| # | item | state |
+|---|---|---|
+| 1 | Thumbnails for card pictures | **done**, `e5ba6ab`; 47 pictures still use the original |
+| 2 | Import the app's edits, older family label, three editing fixes | **done**, `e5ba6ab` |
+| 3 | Pictures for the last 84 | **done as far as found**: 2 (asset-index `34c612d`) |
+| 4 | Transcript paragraph run | **done**: 14195/14195, updated 14186, single 9, skipped 0; unit inactive |
+| 5 | Put the new paragraphs into the library | **next**, not started |
+| 6 | Remove the desktop app | **blocked** on the operator saying it is safe |
+| 7 | Retry the 47 thumbnails | **proposed** |
+
+## Open
+- Never verified: the live `/resources` page after the `e5ba6ab` deploy (thumbnails and the cache header); the import
+  with a real `user-state.json`; the new buttons by hand in a browser (unit tests, type check and build only).
+- The second thumbnail pass made none of the 47, so they may be permanent failures rather than throttling.
+- The live-page image saving is from a local preview: 76 thumbnails, 0.88 MB on first view.
+
+## Resume here
+Row 5. In `~/Projects/library-api`:
+`python3 -B scripts/refresh_youtube_bodies.py --allow-quotes /data/backups/youtube-transcripts-2026-12-12/repaired-ids.txt`
+(dry run), then the same with `--confirm`; record the counts and commit. Steps and cautions:
+`tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`.
+Nothing is running in the background. Both repos were clean and pushed at this write.
