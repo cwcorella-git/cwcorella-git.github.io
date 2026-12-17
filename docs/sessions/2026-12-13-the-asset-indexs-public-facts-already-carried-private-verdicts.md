@@ -262,3 +262,26 @@ Row 5. In `~/Projects/library-api`:
 (dry run), then the same with `--confirm`; record the counts and commit. Steps and cautions:
 `tools/sourcing/youtube/docs/sessions/2026-12-12-most-transcripts-had-no-paragraphs-and-the-old-split-dropped-quotes.md`.
 Nothing is running in the background. Both repos were clean and pushed at this write.
+
+## 10. Photo folder locked, library refreshed, live page checked (2026-12-17)
+
+The operator found the `/photos` originals on the workstation as a plain, world-readable, unencrypted folder. That is
+the design (`/photos` seals only on promote), but the word "container" suggested otherwise. Chosen: lock it, not encrypt.
+
+| # | item | state |
+|---|---|---|
+| 1 | Lock `/home/user/photos-container` | **done**: mode 700; service on :8087 healthy. The three media folders are ignored in the server repo, commit `4efb1925` |
+| 5 | New paragraphs into the library | **done**: rewrote 13,922; 480 left (words differ); 1,647 no file. library-api `c3004c8` |
+| - | Live `/resources` after deploy | **checked**: thumbs 200, `max-age=2592000`; first view 32 thumbnails, 487 KB, no remote images |
+| 7 | Retry the 47 thumbnails | **closed**: the same 47 failed. The run made 28 others that were missing |
+| 6 | Remove the desktop app | **blocked** on the operator |
+
+## Open
+- `4efb1925` is committed but **not pushed**: the server repo is 10 commits ahead of GitHub, the other 9 from other
+  work, including worldbuilding docs, which stay local by the operator's ruling.
+- Not encryption: processes running as `user` or root, and anyone with the drive, can still read the photos.
+- Not checked: signed-in `/photos` after the lock; a refreshed transcript viewed on /library or VG; the 480 skipped bodies.
+- `library-api`: local branch `backup/sessions-index-2026-12-15` keeps a superseded unpushed commit (`9d147d5`).
+
+## Resume here (2026-12-17, replaces the blocks above)
+Nothing running. Nothing queued except the items under Open.
