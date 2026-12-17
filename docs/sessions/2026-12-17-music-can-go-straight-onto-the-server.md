@@ -45,3 +45,5 @@ cold reads time out. `wma` is not an accepted type.
 2. Then plan row 2 with the operator. Nothing else is running; no unlanded work.
 
 **Player check finished (after the compact):** `docs/music-player-baseline.md`. It advises adding track, disc, date and album-artist tags on the server before any import, since tags are read once. Nothing imported.
+
+**Storage moved (operator: music belongs on `/data`):** `/home/user/music-container` is now a symlink to `/data/music-container` (checksums matched, old copy removed, service `/livez` 200). Playback through the symlink not yet tried. 1.2 TB free there, so size no longer limits the import.
