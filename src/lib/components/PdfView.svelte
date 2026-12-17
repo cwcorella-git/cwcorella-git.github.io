@@ -28,7 +28,7 @@
 				canvas.width = viewport.width;
 				canvas.height = viewport.height;
 				host.append(canvas);
-				await page.render({ canvas, viewport }).promise;
+				await page.render({ canvasContext: canvas.getContext('2d')!, viewport }).promise;
 			}
 			message = '';
 		})().catch(() => {
