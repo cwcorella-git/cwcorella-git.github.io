@@ -186,6 +186,38 @@ export function createLibraryClient({ baseUrl, getToken, fetchImpl = fetch }: Cr
 		revertDoc(id: number | string, target: { version_id: number } | { original: true }): Promise<LibraryDoc> {
 			return request<LibraryDoc>('/documents/' + id + '/revert', { method: 'POST', body: target });
 		},
+		/**
+		 * One figure of one document, as a Blob.
+		 *
+		 * Not `request<T>`, which parses JSON. And not an `<img src>` pointed at
+		 * this URL either: the route is behind `require_reader`, so a browser
+		 * image request -- which carries no Authorization header and cannot be
+		 * made to -- gets a 401. The figure has to come through the same
+		 * authenticated client as the body and be handed to the <img> as a blob
+		 * URL. See $lib/library/figures.ts.
+		 */
+		async fetchAsset(source: string, slug: string, name: string): Promise<Blob> {
+			const url =
+				baseUrl.replace(/\/$/, '') +
+				'/assets/' +
+				encodeURIComponent(source) +
+				'/' +
+				encodeURIComponent(slug) +
+				'/' +
+				encodeURIComponent(name);
+			let res: Response;
+			try {
+				res = await fetchImpl(url, {
+					headers: { Authorization: 'Bearer ' + getToken() },
+					credentials: 'omit'
+				});
+			} catch {
+				throw new OfflineError();
+			}
+			if (res.status === 401) throw new AuthError();
+			if (!res.ok) throw new ApiError(res.status);
+			return res.blob();
+		},
 		async downloadMarkdown(id: number | string): Promise<string> {
 			const url = baseUrl.replace(/\/$/, '') + '/documents/' + id + '/download';
 			const res = await fetchImpl(url, { headers: { Authorization: 'Bearer ' + getToken() }, credentials: 'omit' });

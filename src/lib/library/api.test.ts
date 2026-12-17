@@ -280,3 +280,58 @@ describe('edit methods', () => {
 		expect(options.headers.Authorization).toBe('Bearer ' + TOKEN);
 	});
 });
+
+// --- figures (2026-12-16) ---------------------------------------------------
+//
+// The two things that were wrong for three sessions: the URL the figure is
+// asked for, and the credential the request carries. Both are asserted here
+// because neither is visible in a rendered page -- a wrong URL and a missing
+// header both come out as "the figure is not there".
+
+describe('fetchAsset', () => {
+	function blobResponse(status: number) {
+		return {
+			ok: status >= 200 && status < 300,
+			status,
+			blob: () => Promise.resolve({ size: 7 } as Blob)
+		};
+	}
+
+	it('asks the asset route on the API origin, with the Bearer header', async () => {
+		const fetchImpl = vi.fn().mockResolvedValue(blobResponse(200));
+		const client = createLibraryClient({ baseUrl: BASE_URL, getToken: () => TOKEN, fetchImpl });
+
+		await client.fetchAsset('books', 'a-slug', 'fig_1.jpeg');
+
+		const [url, options] = fetchImpl.mock.calls[0];
+		// Absolute, on the API's own origin -- the reader runs somewhere else.
+		expect(url).toBe(BASE_URL + '/assets/books/a-slug/fig_1.jpeg');
+		expect(options.headers.Authorization).toBe('Bearer ' + TOKEN);
+		expect(options.credentials).toBe('omit');
+	});
+
+	it('escapes each path part', async () => {
+		const fetchImpl = vi.fn().mockResolvedValue(blobResponse(200));
+		const client = createLibraryClient({ baseUrl: BASE_URL, getToken: () => TOKEN, fetchImpl });
+
+		await client.fetchAsset('books', 'a/slug', 'f g.png');
+
+		expect(fetchImpl.mock.calls[0][0]).toBe(BASE_URL + '/assets/books/a%2Fslug/f%20g.png');
+	});
+
+	it('raises AuthError on 401, which is what an unauthenticated <img> would get', async () => {
+		const fetchImpl = vi.fn().mockResolvedValue(blobResponse(401));
+		const client = createLibraryClient({ baseUrl: BASE_URL, getToken: () => TOKEN, fetchImpl });
+		await expect(client.fetchAsset('books', 'a-slug', 'fig_1.jpeg')).rejects.toThrow(AuthError);
+	});
+
+	it('raises ApiError on 404 and OfflineError when the request never lands', async () => {
+		const notFound = vi.fn().mockResolvedValue(blobResponse(404));
+		let client = createLibraryClient({ baseUrl: BASE_URL, getToken: () => TOKEN, fetchImpl: notFound });
+		await expect(client.fetchAsset('books', 'a-slug', 'x.png')).rejects.toThrow(ApiError);
+
+		const down = vi.fn().mockRejectedValue(new TypeError('network'));
+		client = createLibraryClient({ baseUrl: BASE_URL, getToken: () => TOKEN, fetchImpl: down });
+		await expect(client.fetchAsset('books', 'a-slug', 'x.png')).rejects.toThrow(OfflineError);
+	});
+});

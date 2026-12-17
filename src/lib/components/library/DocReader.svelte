@@ -10,6 +10,7 @@
 	import DocInfoPanel from './DocInfoPanel.svelte';
 	import DocEditor from './DocEditor.svelte';
 	import { resolveKey, isTextTarget } from '$lib/library/keyLogic';
+	import { resolveFigures } from '$lib/library/figures';
 
 	const DECISIONS: Decision[] = ['keep', 'hide', 'delete'];
 	function decide(d: Decision) { libraryState.setDecision(d); }
@@ -144,6 +145,45 @@
 	let activeAnchor = $state<string | null>(null);
 	let bodyEl: HTMLElement | undefined = $state();
 	let scrollEl: HTMLElement | undefined = $state();
+
+	// Figures. A body references them by name and the API serves them behind a
+	// Bearer token on another origin, so an <img src> -- of either shape either
+	// ingest has ever written -- gets a 404 or a 401 and never the picture. They
+	// are fetched by the authenticated client and handed over as blob URLs; see
+	// $lib/library/figures.ts for why no string rewrite can do this.
+	//
+	// Keyed on bodyHtml so it re-runs when a new document opens, and the
+	// teardown revokes every URL it made: this reader swaps documents without a
+	// page load, so a leaked blob URL per figure would accumulate for the life
+	// of the tab.
+	$effect(() => {
+		void bodyHtml;
+		const body = bodyEl;
+		const doc = libraryState.openDoc;
+		if (!body || !doc) return;
+		return resolveFigures(
+			body,
+			{ source: doc.source, slug: doc.slug },
+			{
+				fetchAsset: (ref) => libraryClient.fetchAsset(ref.source, ref.slug, ref.name),
+				// Reported once per document rather than per figure: a book with
+				// forty broken figures should not be forty toasts. Silence is what
+				// let this bug live for three sessions, so it is not an option.
+				onError: (ref) => {
+					if (!figureErrorShown) {
+						figureErrorShown = true;
+						toast.error(`a figure could not be loaded (${ref.name})`);
+					}
+				}
+			}
+		);
+	});
+
+	let figureErrorShown = false;
+	$effect(() => {
+		void bodyHtml;
+		figureErrorShown = false;
+	});
 
 	// Active-section highlight: observe rendered heading anchors within the
 	// scroll container; pick the topmost intersecting one. Rebuilds when the
