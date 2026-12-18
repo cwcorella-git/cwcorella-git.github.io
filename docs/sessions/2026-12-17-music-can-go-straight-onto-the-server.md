@@ -162,8 +162,40 @@ traced. Card 194 GB against backup 141 GB plus container about 52 GB: sizes agre
 Never verified: playback of any imported track, grouping and tags on the `/music` page, the signed-in pages after
 the header change, a real phone. Row 10 still stands.
 
+## 9. "Is there a feature map?" There was an audit, not a design, so a spec came first (2026-12-18)
+
+The operator asked whether the player's features had been mapped, and wanted singles, playlists, collections, full
+play management and a new header. `docs/music-player-baseline.md` only audits what exists; nothing described the
+wanted player. Spec: `docs/superpowers/specs/2026-12-18-music-overhaul.md` (`37bc16d`). Answers that shaped it:
+"playlist" means a long mix file ("lots of songs in one track"), collections are plain tags and nothing else
+(no hand-ordered playlists), 20 minutes is the auto threshold and the operator marks mixes by hand, and the header is
+built as the spec says.
+
+Built and pushed the same day, each its own commit, all on `main` (so live on Cloudflare):
+
+| # | item | state |
+|---|---|---|
+| 12 | Baseline bugs: stale link retry, play-next duplicate, row pause, skip dead track, prune trashed, stop on logout | **done** — `cb84198` |
+| 13 | Play a whole artist or album from its heading | **done** — `506f73f` |
+| 14 | Queue view (reorder, remove, clear, add to queue), saved across reload | **done** — `dc26aaa` |
+| 15 | Singles and playlists: mode chips, 20 min / 60 MB rule, mark mix / single / auto in select mode | **done** — `a44111a` |
+| 16 | Header rework: modes, collections row, select on music rows, bigger scroll chunks | **done** — `f5f8f14` |
+| 17 | ffprobe durations for ogg, opus, aac (until then long ones are caught only by size) | **proposed** |
+| 18 | Measure the scroll and load delay on a phone; windowed list if it persists | **proposed** |
+
+Surprise: step 2 of the spec (group by artist and album, track order) was already done by `698940d`; only the play
+button was missing. Tests went 584 to 594. `npm run check` has 3 errors in `src/lib/markdown/shared/custom-tags.mjs`,
+present before this work.
+
+## Open
+
+Never seen on a screen: the new header, collection chips, queue panel, select mode and the mark buttons on music rows,
+the group play buttons. Never played: any imported track. Scroll delay was not measured, only made cheaper (chunk 400,
+earlier prefetch). Collections are all tags except `mix` and `single`, so genre tags appear as chips too; a `c:` prefix
+is the fallback if that clutters. Rows 10 and 11 above still stand.
+
 ## Resume here
 
-Nothing is running. No unlanded work. The card is unmounted; the backup is `/data/card-backup/files` (real names:
-keep out of git). Next: row 10, play a big mp3 and a normal track on `/music`; then row 11 if wanted. The coldstore
-drive is still not unlocked or mounted.
+Nothing is running; nothing unpushed (last `f5f8f14`). Next: open the live `/music` on a phone and look at rows
+12 to 16, playing one big mp3 and one normal track (row 10); then row 17 and 18. The coldstore drive is still not
+unlocked or mounted. Real file names live only in `/data/card-backup` (keep out of git).
