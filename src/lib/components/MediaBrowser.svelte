@@ -16,7 +16,7 @@
 	import { stamp } from '$lib/music/queueLogic';
 	import {
 		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, groupAlbums,
-		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState
+		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState, type PhotoEntry
 	} from '$lib/photos/photosLogic';
 
 	// One page for every collection (photos, memes): the route says which. Nothing below may name a collection.
@@ -134,6 +134,11 @@
 	}
 
 	// ── lightbox ──────────────────────────────────────────────────────────
+	/** Play a whole artist or album, in the order shown (disc, track), as its own queue. */
+	function playGroup(items: PhotoEntry[]) {
+		const first = items.find((e) => e.source === 'container');
+		if (first) player.play(items.filter((e) => e.source === 'container'), first.id, photoState.api);
+	}
 	const flat = $derived(groups.flatMap((y) => y.months.flatMap((m) => m.items)));
 	let openId = $state<string | null>(null);
 
@@ -354,9 +359,9 @@
 				{:else}
 					{#each windowed as y (y.key)}
 						<section id={'y-' + y.key} class="year">
-							<h2>{y.label} <span class="n">{y.count}</span></h2>
+							<h2>{y.label} <span class="n">{y.count}</span>{#if coll.kind === 'audio'}<button class="gplay" onclick={() => playGroup(y.months.flatMap((m) => m.items))} aria-label={'play all by ' + y.label} title="play all">▶</button>{/if}</h2>
 							{#each y.months as m (m.key)}
-								<h3>{m.label}</h3>
+								<h3>{m.label}{#if coll.kind === 'audio'}<button class="gplay" onclick={() => playGroup(m.items)} aria-label={'play ' + m.label} title="play in order">▶</button>{/if}</h3>
 								{#if coll.kind === 'audio'}
 									<ul class="tracks">
 										{#each m.items as e (e.id)}
@@ -489,4 +494,5 @@
 	.seal { position: absolute; left: 6px; bottom: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.9); font-size: 0.7rem; }
 	.more { text-align: center; font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--clr-text); opacity: 0.5; padding: 2rem 0; }
 	.count { font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--clr-text); opacity: 0.6; margin-top: 2rem; }
+	.gplay { margin-left: .6rem; background: none; border: 1px solid rgba(var(--ui-rgb), .35); color: inherit; border-radius: 999px; min-width: 2rem; min-height: 2rem; font-size: .8rem; cursor: pointer; vertical-align: middle; }
 </style>
