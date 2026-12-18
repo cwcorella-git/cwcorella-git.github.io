@@ -145,19 +145,25 @@ empty folders. First failure list kept at `/data/card-backup/music-import-failed
 Never verified: playback of any imported track (symlink path, big mp3s on a phone), the grouping on screen, tags on
 real files shown by the page. 17 files over 400 MB are probably mixes; slow to stream.
 
+## 8. The card is backed up and the counts match, except music by design
+
+`card-backup` finished: `all done` at 07:52:54, 0 rsync errors, `/data/card-backup/files` 141 GB. Per-folder file
+counts against the card (read-only mount) were identical for four folders (4,492, 76, 391, 1,476 files). The music
+folder is the exception by design: 1,592 files on the card, 7 left in the backup, 1,572 in `/data/music-container`.
+About 13 files are not accounted for (duplicates the importer skipped, wma converted to flac, or non-audio): not
+traced. Card 194 GB against backup 141 GB plus container about 52 GB: sizes agree. Removed the empty
+`/data/music-staging` and unmounted `/mnt/card` (the reader can be unplugged).
+
+| # | item | state |
+|---|---|---|
+| 9 | Back up the whole card to `/data` | **done** — copy finished 07:52; counts verified, `/mnt/card` unmounted |
+| 11 | Trace the ~13 music files that are on neither list | **proposed** |
+
+Never verified: playback of any imported track, grouping and tags on the `/music` page, the signed-in pages after
+the header change, a real phone. Row 10 still stands.
+
 ## Resume here
 
-Row 9. **Running:** user service `card-backup` (`/data/card-backup/copy.sh`, log `/data/card-backup/copy.log`,
-which holds real names: keep out of git). Remaining order: `PODCASTS` (36 GB), `GAMING` (19 GB), rest of card.
-Do not reboot or unplug the reader. The earlier watcher is finished; none is running.
-
-1. Progress: `systemctl --user is-active card-backup`; `grep -vE '^rsync' /data/card-backup/copy.log | tail`;
-   `grep -c '^rsync' /data/card-backup/copy.log` (errors).
-2. After a dropout: `lsblk` (was `/dev/sdc1`), `sudo umount -l /mnt/card`,
-   `sudo mount -t exfat -o ro,uid=1000,gid=1000,umask=077 /dev/sdX1 /mnt/card`,
-   `systemctl --user reset-failed card-backup`, then
-   `systemd-run --user --unit=card-backup -p StandardOutput=append:/data/card-backup/copy.log -p StandardError=append:/data/card-backup/copy.log /bin/bash /data/card-backup/copy.sh`.
-3. When "all done": compare per-folder counts and sizes with the card, remove `/data/music-staging`, unmount
-   `/mnt/card`. Then have a track played (row 10).
-
-No unlanded work. The coldstore drive is still not unlocked or mounted.
+Nothing is running. No unlanded work. The card is unmounted; the backup is `/data/card-backup/files` (real names:
+keep out of git). Next: row 10, play a big mp3 and a normal track on `/music`; then row 11 if wanted. The coldstore
+drive is still not unlocked or mounted.
