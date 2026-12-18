@@ -15,7 +15,7 @@
 	import { player } from '$lib/music/player.svelte';
 	import { stamp } from '$lib/music/queueLogic';
 	import {
-		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, groupAlbums,
+		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, groupAlbums, isPlaylist,
 		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState, type PhotoEntry
 	} from '$lib/photos/photosLogic';
 
@@ -58,6 +58,8 @@
 	const visibleTags = $derived(showAllTags ? tags : tags.slice(0, 24));
 	const videoCount = $derived(pool.filter((e) => isVideoName(e.orig.name)).length);
 	const MEDIA = $derived([['', 'all', pool.length], ['photos', coll.many, pool.length - videoCount], ['videos', 'videos', videoCount]] as const);
+	const playlistCount = $derived(pool.filter(isPlaylist).length);
+	const MODES = $derived([['', 'all', pool.length], ['singles', 'singles', pool.length - playlistCount], ['playlists', 'playlists', playlistCount]] as const);
 	const activeCount = $derived(
 		filter.include.length + filter.exclude.length + filter.people.length + (filter.album ? 1 : 0) + (filter.from ? 1 : 0) +
 		(filter.to ? 1 : 0) + (filter.favoritesOnly ? 1 : 0) + (filter.undatedOnly ? 1 : 0) + revealed.length
@@ -175,6 +177,17 @@
 		if (r.failed.length) toast.error(`${r.changed} updated, ${r.failed.length} failed: ${r.error}`);
 		else { toast.success(`${r.changed} updated`); bulkTags = ''; }
 	}
+	/** Mark the selection a playlist (`mix`), a single, or back to automatic (by length). Exactly one mark at a time. */
+	async function markKind(kind: 'mix' | 'single' | null) {
+		if (!selected.length || bulkBusy) return;
+		bulkBusy = true;
+		const other = kind === 'mix' ? ['single'] : kind === 'single' ? ['mix'] : ['mix', 'single'];
+		const r = await photoState.retag(selected, kind ? [kind] : [], other);
+		bulkBusy = false;
+		picked = r.failed;
+		if (r.failed.length) toast.error(`${r.changed} updated, ${r.failed.length} failed: ${r.error}`);
+		else toast.success(`${r.changed} updated`);
+	}
 	const bulkHints = $derived(selecting ? suggestEditTags(bulkTags, [...allTags, ...coll.hiddenByDefault.filter((t) => !allTags.some(([x]) => x === t)).map((t): [string, number] => [t, 0])]) : []);
 
 	let resyncing = $state(false);
@@ -244,6 +257,14 @@
 					</div>
 				{/if}
 
+				{#if coll.kind === 'audio'}
+					<div class="chips" role="group" aria-label="show">
+						{#each MODES as [value, label, n] (value)}
+							<button class="chip {(filter.mode ?? '') === value ? 'include' : 'off'}" aria-pressed={(filter.mode ?? '') === value} onclick={() => (filter.mode = value)}>{label} <span class="n">{n}</span></button>
+						{/each}
+					</div>
+				{/if}
+
 				{#if photoState.staleSealed.length}
 					<p class="dim">
 						{photoState.staleSealed.length} sealed {photoState.staleSealed.length === 1 ? coll.one + ' has' : coll.many + ' have'} edits the sealed index doesn't.
@@ -264,6 +285,14 @@
 							<button class="btn" onclick={() => applyTags('remove')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>remove</button>
 							{#if bulkBusy}<span class="dim">saving…</span>{/if}
 						</div>
+						{#if coll.kind === 'audio'}
+							<div class="row">
+								<span class="label">mark as</span>
+								<button class="btn" onclick={() => markKind('mix')} disabled={bulkBusy || !selected.length}>playlist</button>
+								<button class="btn" onclick={() => markKind('single')} disabled={bulkBusy || !selected.length}>single</button>
+								<button class="btn" onclick={() => markKind(null)} disabled={bulkBusy || !selected.length}>auto</button>
+							</div>
+						{/if}
 						{#if bulkHints.length}
 							<div class="chips">
 								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => (bulkTags = completeEditTag(bulkTags, t))}>{t}</button>{/each}
@@ -365,10 +394,10 @@
 								{#if coll.kind === 'audio'}
 									<ul class="tracks">
 										{#each m.items as e (e.id)}
-											<li class="track" class:now={player.current?.id === e.id}>
+											<li class="track" class:now={player.current?.id === e.id} class:picked={selecting && selectedSet.has(e.id)}>
 												<button class="tplay" onclick={() => (player.current?.id === e.id ? player.toggle() : player.play(flat, e.id, photoState.api))} disabled={e.source !== 'container'}
 													aria-label={'play ' + title(e)}>{player.current?.id === e.id && player.playing ? '⏸' : '▶'}</button>
-												<button class="tinfo" onclick={() => (openId = e.id)} aria-label={'details for ' + title(e)}>
+												<button class="tinfo" onclick={(ev) => (selecting ? toggleSelect(e.id, ev.shiftKey) : (openId = e.id))} aria-pressed={selecting ? selectedSet.has(e.id) : undefined} aria-label={selecting ? 'select ' + title(e) : 'details for ' + title(e)} disabled={selecting && e.source !== 'container'}>
 													<span class="tt">{title(e)}{e.favorite ? ' ★' : ''}</span>
 													<span class="ts">{e.people.join(', ')}{e.people.length && e.album ? ' · ' : ''}{e.album}</span>
 												</button>
@@ -474,6 +503,7 @@
 	h3 { font-family: var(--font-ui); font-weight: 400; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--clr-text); opacity: 0.7; margin: 0.9rem 0 0.4rem; }
 	.tracks { list-style: none; margin: 0; padding: 0; }
 	.track { display: flex; align-items: center; gap: 0.4rem; border-bottom: 1px solid var(--glass-border); }
+	.track.picked { background: rgba(var(--ui-rgb), .18); }
 	.track.now .tt { text-decoration: underline; }
 	.track button { background: none; border: 0; color: var(--clr-text); cursor: pointer; font-family: var(--font-ui); min-height: 2.75rem; }
 	.track button:disabled { opacity: 0.3; cursor: default; }

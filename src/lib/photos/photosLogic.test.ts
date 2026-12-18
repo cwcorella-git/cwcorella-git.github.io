@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, suggestTags, pickTag, dropTag, stillHidden, filterTagCounts, suggestEditTags, completeEditTag, type PhotoEntry } from './photosLogic';
+import { emptyFilter, filterEntries, groupTimeline, describeDate, countBy, nextTagState, isFiltering, limitGroups, photosThrough, suggestTags, pickTag, dropTag, stillHidden, filterTagCounts, suggestEditTags, completeEditTag, isPlaylist, type PhotoEntry } from './photosLogic';
 
 const mk = (id: string, taken: string | null, precision: PhotoEntry['precision'], over: Partial<PhotoEntry> = {}): PhotoEntry => ({
 	v: 1, id, taken, precision, dateSource: taken ? 'exif' : 'unknown', title: '', caption: '', note: '', tags: [], people: [], album: '', place: '',
@@ -187,5 +187,30 @@ describe('show switches', () => {
 	});
 	it('counts only visible tags, keeping hidden tags findable', () => {
 		expect(filterTagCounts(all, [plain], hidden)).toEqual([['selfie', 2], ['lake', 1], ['personal', 1]]);
+	});
+});
+
+describe('singles and playlists (long mixes)', () => {
+	const long = mk('l', null, null, { durationSec: 3600 });
+	const short = mk('s', null, null, { durationSec: 200 });
+	it('20 minutes or more is a playlist, less is a single', () => {
+		expect(isPlaylist(long)).toBe(true); expect(isPlaylist(short)).toBe(false);
+		expect(isPlaylist(mk('e', null, null, { durationSec: 1200 }))).toBe(true);
+		expect(isPlaylist(mk('d', null, null, { durationSec: 1199 }))).toBe(false);
+	});
+	it('with no length, a very large file counts as a mix', () => {
+		const big = mk('b', null, null); big.orig.bytes = 90 * 1024 * 1024;
+		expect(isPlaylist(big)).toBe(true);
+		expect(isPlaylist(mk('n', null, null))).toBe(false);
+	});
+	it('the operator can mark either way, and the mark wins', () => {
+		expect(isPlaylist({ ...short, tags: ['mix'] })).toBe(true);
+		expect(isPlaylist({ ...long, tags: ['single'] })).toBe(false);
+	});
+	it('the mode filter keeps one kind', () => {
+		const all = [long, short];
+		expect(filterEntries(all, { ...emptyFilter(), mode: 'playlists' }).map((e) => e.id)).toEqual(['l']);
+		expect(filterEntries(all, { ...emptyFilter(), mode: 'singles' }).map((e) => e.id)).toEqual(['s']);
+		expect(filterEntries(all, emptyFilter())).toHaveLength(2);
 	});
 });

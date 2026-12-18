@@ -47,9 +47,19 @@ export interface Filter {
 	favoritesOnly: boolean;
 	undatedOnly: boolean;
 	media: '' | 'photos' | 'videos'; // '' = both
+	mode?: '' | 'singles' | 'playlists'; // sound only: '' = both
 }
-export const emptyFilter = (): Filter => ({ text: '', include: [], exclude: [], people: [], album: '', from: '', to: '', favoritesOnly: false, undatedOnly: false, media: '' });
+export const emptyFilter = (): Filter => ({ text: '', include: [], exclude: [], people: [], album: '', from: '', to: '', favoritesOnly: false, undatedOnly: false, media: '', mode: '' });
 export const isFiltering = (f: Filter): boolean => JSON.stringify(f) !== JSON.stringify(emptyFilter());
+
+/** Sound: a "playlist" is one long file holding many songs (a mix). From 20 minutes up, unless the operator marked it. */
+export const MIX_MIN_SEC = 20 * 60;
+const MIX_MIN_BYTES = 60 * 1024 * 1024; // when no length is known (ogg, opus, aac): a file this big is a mix
+export function isPlaylist(e: Pick<PhotoEntry, 'tags' | 'durationSec' | 'orig'>): boolean {
+	if (e.tags.includes('single')) return false;
+	if (e.tags.includes('mix')) return true;
+	return e.durationSec ? e.durationSec >= MIX_MIN_SEC : e.orig.bytes >= MIX_MIN_BYTES;
+}
 
 export const yearOf = (e: PhotoEntry): string | null => (e.taken && /^\d{4}/.test(e.taken) ? e.taken.slice(0, 4) : null);
 
@@ -69,6 +79,7 @@ export function matches(e: PhotoEntry, f: Filter, hidden: readonly string[] = []
 	if (f.album && e.album !== f.album) return false;
 	if (f.favoritesOnly && !e.favorite) return false;
 	if (f.media && (f.media === 'videos') !== isVideoName(e.orig.name)) return false;
+	if (f.mode && (f.mode === 'playlists') !== isPlaylist(e)) return false;
 	const y = yearOf(e);
 	if (f.undatedOnly && y) return false;
 	if (f.from && (!y || y < f.from)) return false;
