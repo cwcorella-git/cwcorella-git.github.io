@@ -15,7 +15,7 @@
 	import { player } from '$lib/music/player.svelte';
 	import { stamp } from '$lib/music/queueLogic';
 	import {
-		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, groupAlbums, isPlaylist,
+		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, listTracks, isPlaylist, type TrackSort, type TrackGroup,
 		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState, type PhotoEntry
 	} from '$lib/photos/photosLogic';
 
@@ -36,6 +36,8 @@
 	// ── filters ───────────────────────────────────────────────────────────
 	let filter = $state<Filter>(emptyFilter());
 	let newestFirst = $state(true);
+	let tsort = $state<TrackSort>('artist');
+	let tgroup = $state<TrackGroup>('');
 	let panelOpen = $state(false);
 	let showAllTags = $state(false);
 
@@ -47,7 +49,7 @@
 	const hidden = $derived(stillHidden(coll.hiddenByDefault, revealed));
 
 	const shown = $derived(filterEntries(all, filter, hidden));
-	const groups = $derived(coll.kind === 'audio' ? groupAlbums(shown) : groupTimeline(shown, newestFirst));
+	const groups = $derived(coll.kind === 'audio' ? listTracks(shown, tsort, tgroup) : groupTimeline(shown, newestFirst));
 	// everything that may be seen right now: counts and choices come from this, never from hidden photos
 	const pool = $derived(all.filter((e) => !isHidden(e, filter.include, hidden)));
 	const allTags = $derived(countBy(all, (e) => e.tags));
@@ -260,7 +262,15 @@
 					<button class="btn" class:on={panelOpen || activeCount > 0} onclick={() => (panelOpen = !panelOpen)} aria-expanded={panelOpen}>
 						filters{activeCount ? ` · ${activeCount}` : ''}
 					</button>
-					{#if coll.kind !== 'audio'}
+					{#if coll.kind === 'audio'}
+						<select class="btn sel" bind:value={tsort} aria-label="sort by">
+							<option value="artist">sort: artist</option><option value="title">sort: title</option><option value="album">sort: album</option>
+							<option value="length">sort: longest</option><option value="added">sort: newest</option>
+						</select>
+						<select class="btn sel" bind:value={tgroup} aria-label="group by">
+							<option value="">no grouping</option><option value="artist">group: artist</option><option value="album">group: album</option>
+						</select>
+					{:else}
 						<button class="btn" onclick={() => (newestFirst = !newestFirst)} title="sort order">{newestFirst ? 'newest first' : 'oldest first'}</button>
 					{/if}
 					{#if coll.kind === 'image' || coll.kind === 'audio'}
@@ -399,9 +409,9 @@
 				{:else}
 					{#each windowed as y (y.key)}
 						<section id={'y-' + y.key} class="year">
-							<h2>{y.label} <span class="n">{y.count}</span>{#if coll.kind === 'audio'}<button class="gplay" onclick={() => playGroup(y.months.flatMap((m) => m.items))} aria-label={'play all by ' + y.label} title="play all">▶</button>{/if}</h2>
+							{#if y.label}<h2 class:flat={coll.kind === 'audio'}>{y.label} <span class="n">{y.count}</span>{#if coll.kind === 'audio'}<button class="gplay" onclick={() => playGroup(y.months.flatMap((m) => m.items))} aria-label={'play all by ' + y.label} title="play all">▶</button>{/if}</h2>{/if}
 							{#each y.months as m (m.key)}
-								<h3>{m.label}{#if coll.kind === 'audio'}<button class="gplay" onclick={() => playGroup(m.items)} aria-label={'play ' + m.label} title="play in order">▶</button>{/if}</h3>
+								{#if m.label}<h3>{m.label}{#if coll.kind === 'audio'}<button class="gplay" onclick={() => playGroup(m.items)} aria-label={'play ' + m.label} title="play in order">▶</button>{/if}</h3>{/if}
 								{#if coll.kind === 'audio'}
 									<ul class="tracks">
 										{#each m.items as e (e.id)}
@@ -410,7 +420,8 @@
 													aria-label={'play ' + title(e)}>{player.current?.id === e.id && player.playing ? '⏸' : '▶'}</button>
 												<button class="tinfo" onclick={(ev) => (selecting ? toggleSelect(e.id, ev.shiftKey) : (openId = e.id))} aria-pressed={selecting ? selectedSet.has(e.id) : undefined} aria-label={selecting ? 'select ' + title(e) : 'details for ' + title(e)} disabled={selecting && e.source !== 'container'}>
 													<span class="tt">{title(e)}{e.favorite ? ' ★' : ''}</span>
-													<span class="ts">{e.people.join(', ')}{e.people.length && e.album ? ' · ' : ''}{e.album}</span>
+													<span class="ta">{e.people.join(', ')}</span>
+													<span class="tb">{e.album}</span>
 												</button>
 												<span class="td">{e.durationSec ? stamp(e.durationSec) : ''}</span>
 												<button class="tnext" onclick={() => player.enqueue(e, photoState.api)} disabled={e.source !== 'container'} aria-label={'add ' + title(e) + ' to queue'} title="add to queue">＋</button>
@@ -518,10 +529,19 @@
 	.track.now .tt { text-decoration: underline; }
 	.track button { background: none; border: 0; color: var(--clr-text); cursor: pointer; font-family: var(--font-ui); min-height: 2.75rem; }
 	.track button:disabled { opacity: 0.3; cursor: default; }
-	.tplay, .tnext { min-width: 2.75rem; font-size: 1rem; }
-	.tinfo { flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; justify-content: center; padding: 0.2rem 0; }
-	.tt { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.ts { font-size: 0.7rem; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.tplay, .tnext { min-width: 2.25rem; font-size: .9rem; min-height: 2.25rem; }
+	.track button { min-height: 2.25rem; }
+	/* one line per track: title | artist | album (the way desktop players do it); two lines on a phone */
+	.tinfo { flex: 1; min-width: 0; text-align: left; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr); gap: .8rem; align-items: center; padding: 0; }
+	.tt { font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.ta, .tb { font-size: 0.74rem; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	@media (max-width: 640px) {
+		.tinfo { grid-template-columns: minmax(0, 1fr); gap: 0; padding: .15rem 0; }
+		.tb { display: none; }
+		.track button { min-height: 2.5rem; }
+	}
+	h2.flat { font-size: .95rem; margin: .9rem 0 .1rem; }
+	.sel { appearance: auto; }
 	.td { font-size: 0.72rem; opacity: 0.7; font-variant-numeric: tabular-nums; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 4px; }
 	.vid { position: absolute; left: 4px; bottom: 4px; padding: 0.05rem 0.3rem; border-radius: 2px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 0.62rem; }

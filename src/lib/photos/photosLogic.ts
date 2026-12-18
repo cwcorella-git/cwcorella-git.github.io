@@ -208,6 +208,37 @@ export function groupAlbums(entries: PhotoEntry[]): YearGroup[] {
 	});
 }
 
+export type TrackSort = 'artist' | 'title' | 'album' | 'length' | 'added';
+export type TrackGroup = '' | 'artist' | 'album';
+const artistOf = (e: PhotoEntry) => e.albumArtist || e.people[0] || '';
+const titleOf = (e: PhotoEntry) => e.title || e.orig.name;
+const SORTS: Record<TrackSort, (a: PhotoEntry, b: PhotoEntry) => number> = {
+	artist: (a, b) => byNameBlankLast(artistOf(a), artistOf(b)) || byNameBlankLast(a.album, b.album) || trackOrder(a, b),
+	title: (a, b) => byName(titleOf(a), titleOf(b)) || a.id.localeCompare(b.id),
+	album: (a, b) => byNameBlankLast(a.album, b.album) || byNameBlankLast(artistOf(a), artistOf(b)) || trackOrder(a, b),
+	length: (a, b) => (b.durationSec ?? 0) - (a.durationSec ?? 0) || a.id.localeCompare(b.id),
+	added: (a, b) => cmp(b, a)
+};
+
+/**
+ * The track list as one dense table by default (`group` empty): a single unlabelled section, sorted by column.
+ * Grouping is opt-in. Same section shape as the timeline, so lazy rendering and the play queue need no second path.
+ */
+export function listTracks(entries: PhotoEntry[], sort: TrackSort, group: TrackGroup): YearGroup[] {
+	const sorted = [...entries].sort(SORTS[sort]);
+	if (!group) return sorted.length ? [{ key: 'all', label: '', count: sorted.length, months: [{ key: 'all', label: '', items: sorted }] }] : [];
+	const by = new Map<string, PhotoEntry[]>();
+	for (const e of sorted) {
+		const k = group === 'artist' ? artistOf(e) : `${e.album}\u0000${group === 'album' ? artistOf(e) : ''}`;
+		(by.get(k) ?? by.set(k, []).get(k)!).push(e);
+	}
+	return [...by].map(([k, items]) => {
+		const label = group === 'artist' ? k || 'unknown artist' : `${items[0].album || 'no album'}${artistOf(items[0]) ? ' \u00b7 ' + artistOf(items[0]) : ''}`;
+		if (group === 'album') items.sort(trackOrder);
+		return { key: `${group}:${k}`, label, count: items.length, months: [{ key: k, label: '', items }] };
+	});
+}
+
 // ── wording ──
 export function describeDate(e: Pick<PhotoEntry, 'taken' | 'precision'>): string {
 	const t = e.taken;

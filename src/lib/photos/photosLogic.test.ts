@@ -214,3 +214,23 @@ describe('singles and playlists (long mixes)', () => {
 		expect(filterEntries(all, emptyFilter())).toHaveLength(2);
 	});
 });
+
+import { listTracks } from './photosLogic';
+describe('listTracks (flat list, opt-in grouping)', () => {
+	const t = (id: string, title: string, artist: string, album: string, d = 100, n?: number) =>
+		({ id, title, people: [artist], album, albumArtist: '', durationSec: d, trackNo: n, orig: { name: id }, tags: [] }) as never;
+	const xs = [t('1', 'b', 'Y', 'Al', 100, 2), t('2', 'a', 'X', 'Al2', 300, 1), t('3', 'c', 'Y', 'Al', 50, 1)];
+	it('is one unlabelled section by default, sorted by artist then album then track', () => {
+		const g = listTracks(xs, 'artist', '');
+		expect(g).toHaveLength(1);
+		expect(g[0].label).toBe('');
+		expect(g[0].months[0].items.map((e) => e.id)).toEqual(['2', '3', '1']);
+	});
+	it('sorts by longest', () => expect(listTracks(xs, 'length', '')[0].months[0].items.map((e) => e.id)).toEqual(['2', '1', '3']));
+	it('groups by album with the artist in the label', () => {
+		const g = listTracks(xs, 'artist', 'album');
+		expect(g.map((x) => x.label)).toEqual(['Al2 \u00b7 X', 'Al \u00b7 Y']);
+		expect(g[1].months[0].items.map((e) => e.id)).toEqual(['3', '1']);
+	});
+	it('empty in, empty out', () => expect(listTracks([], 'artist', '')).toEqual([]));
+});
