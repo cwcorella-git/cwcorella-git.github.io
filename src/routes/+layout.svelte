@@ -36,6 +36,8 @@
 	let navCollapsed = $state(false);
 	let navMenuOpen = $state(false);
 
+	// Signing out ends playback: the stream links are admin-only.
+	$effect(() => { if (!adminState.active) player.stop(); });
 	$effect(() => {
 		if (!navSlot || !navRow) return;
 		const slot = navSlot;

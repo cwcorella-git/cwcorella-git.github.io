@@ -38,6 +38,7 @@ export function prevIndex(q: Queue, positionSec: number): number {
 export function playNext(q: Queue, id: string): Queue {
 	if (q.index < 0) return { ids: [id], index: 0 };
 	const cur = q.ids[q.index];
+	if (cur === id) return q; // already playing: queueing it again would just replay it
 	const rest = q.ids.filter((x, i) => i !== q.index && x !== id);
 	const before = rest.slice(0, q.ids.slice(0, q.index).filter((x) => x !== id).length);
 	const after = rest.slice(before.length);

@@ -37,6 +37,10 @@ describe('queue', () => {
 		expect(earlier.ids).toEqual(['b', 'c', 'a', 'd']); expect(currentId(earlier)).toBe('c');
 		expect(playNext(emptyQueue(), 'x')).toEqual({ ids: ['x'], index: 0 });
 	});
+	it('play next on the playing track changes nothing', () => {
+		const q = { ids, index: 1 };
+		expect(playNext(q, 'b')).toEqual(q);
+	});
 	it('pruning keeps the playing track even if it left the list', () => {
 		const q = pruneQueue({ ids, index: 1 }, new Set(['c', 'd']));
 		expect(q.ids).toEqual(['b', 'c', 'd']); expect(currentId(q)).toBe('b');

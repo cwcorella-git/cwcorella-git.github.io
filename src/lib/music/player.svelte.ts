@@ -2,7 +2,7 @@
 // (queueLogic.ts); this module is the thin part that touches the element, the signed stream link and Media Session.
 import type { PhotoEntry } from '$lib/photos/photosLogic';
 import type { ContainerApi } from '$lib/photos/containerApi';
-import { emptyQueue, currentId, startQueue, nextIndex, prevIndex, playNext, type Queue, type Repeat } from './queueLogic';
+import { emptyQueue, currentId, startQueue, nextIndex, prevIndex, playNext, pruneQueue, type Queue, type Repeat } from './queueLogic';
 
 const VOLUME_KEY = 'cwc-music-volume';
 
@@ -20,6 +20,10 @@ function makePlayer() {
 	let _volume = $state(1);
 	let el: HTMLAudioElement | null = null;
 	let loadToken = 0;
+	let linkAt = 0; // when the current stream link was issued (links last 6 h; refresh well before)
+	let retried = ''; // track id whose link we already refreshed after an error
+	let failures = 0; // tracks in a row that would not play, so a dead queue cannot spin
+	const LINK_MAX_AGE_MS = 5 * 3600 * 1000;
 
 	const current = () => { const id = currentId(_q); return id ? _tracks[id] ?? null : null; };
 
@@ -29,12 +33,18 @@ function makePlayer() {
 		el.preload = 'metadata';
 		try { const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? ''); if (v >= 0 && v <= 1) _volume = v; } catch { /* private mode */ }
 		el.volume = _volume;
-		el.onplay = () => (_playing = true);
+		el.onplay = () => { _playing = true; _error = ''; failures = 0; };
 		el.onpause = () => (_playing = false);
 		el.ontimeupdate = () => (_pos = el!.currentTime);
 		el.ondurationchange = () => (_dur = Number.isFinite(el!.duration) ? el!.duration : 0);
 		el.onended = () => step(true);
-		el.onerror = () => { _loading = false; _error = 'This track could not be played.'; };
+		el.onerror = () => {
+			const id = currentId(_q);
+			// A rejected or expired link: ask for a fresh one once, at the same spot, before giving up on the track.
+			if (id && retried !== id) { retried = id; void load(_pos); return; }
+			_loading = false; _error = 'This track could not be played.';
+			if (++failures < Math.min(5, _q.ids.length) && nextIndex(_q, 'off', false) !== null) step(false);
+		};
 		if ('mediaSession' in navigator) {
 			const ms = navigator.mediaSession;
 			ms.setActionHandler('play', () => void el?.play());
@@ -46,16 +56,19 @@ function makePlayer() {
 		return el;
 	}
 
-	async function load() {
+	async function load(resumeAt = 0) {
 		const t = current();
 		if (!t || !_api) return;
 		const mine = ++loadToken;
-		_loading = true; _error = ''; _pos = 0; _dur = t.durationSec ?? 0;
+		if (resumeAt === 0) retried = '';
+		_loading = true; _error = ''; _pos = resumeAt; _dur = t.durationSec ?? 0;
 		try {
 			const url = await _api.streamUrl(t.id);
 			if (mine !== loadToken) return; // the user moved on while the link was being issued
 			const a = audio();
+			linkAt = Date.now();
 			a.src = url;
+			if (resumeAt > 0) a.currentTime = resumeAt;
 			await a.play();
 			if ('mediaSession' in navigator) {
 				navigator.mediaSession.metadata = new MediaMetadata({ title: t.title || t.orig.name, artist: t.people.join(', '), album: t.album });
@@ -94,7 +107,9 @@ function makePlayer() {
 		},
 		toggle() {
 			if (!el || !el.src) return;
-			if (el.paused) void el.play(); else el.pause();
+			if (!el.paused) { el.pause(); return; }
+			// Paused for hours, or the last attempt failed: the old link may be dead, so take a new one.
+			if (_error || Date.now() - linkAt > LINK_MAX_AGE_MS) void load(_pos); else void el.play();
 		},
 		next() { step(false); },
 		prev() {
@@ -108,6 +123,11 @@ function makePlayer() {
 			const empty = _q.index < 0;
 			_q = playNext(_q, e.id);
 			if (empty) void load();
+		},
+		/** Drop queued tracks that no longer exist (trashed); the playing one stays. */
+		prune(alive: ReadonlySet<string>) {
+			if (!_q.ids.some((i) => !alive.has(i) && i !== currentId(_q))) return;
+			_q = pruneQueue(_q, alive);
 		},
 		setVolume(v: number) {
 			_volume = Math.min(1, Math.max(0, v));

@@ -40,6 +40,8 @@
 	let showAllTags = $state(false);
 
 	const all = $derived(photoState.entries);
+	// A trashed track must leave the queue, or playback reaches it and stops. Never on an empty list (still loading).
+	$effect(() => { if (coll.kind === 'audio' && all.length) player.prune(new Set(all.map((e) => e.id))); });
 	// Which hidden tags are switched on. Deliberately component state: a reload or leaving the page turns them off.
 	let revealed = $state<string[]>([]);
 	const hidden = $derived(stillHidden(coll.hiddenByDefault, revealed));
@@ -359,7 +361,7 @@
 									<ul class="tracks">
 										{#each m.items as e (e.id)}
 											<li class="track" class:now={player.current?.id === e.id}>
-												<button class="tplay" onclick={() => player.play(flat, e.id, photoState.api)} disabled={e.source !== 'container'}
+												<button class="tplay" onclick={() => (player.current?.id === e.id ? player.toggle() : player.play(flat, e.id, photoState.api))} disabled={e.source !== 'container'}
 													aria-label={'play ' + title(e)}>{player.current?.id === e.id && player.playing ? '⏸' : '▶'}</button>
 												<button class="tinfo" onclick={() => (openId = e.id)} aria-label={'details for ' + title(e)}>
 													<span class="tt">{title(e)}{e.favorite ? ' ★' : ''}</span>
