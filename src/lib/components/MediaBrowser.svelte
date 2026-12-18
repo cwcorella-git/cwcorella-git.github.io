@@ -58,6 +58,8 @@
 	const visibleTags = $derived(showAllTags ? tags : tags.slice(0, 24));
 	const videoCount = $derived(pool.filter((e) => isVideoName(e.orig.name)).length);
 	const MEDIA = $derived([['', 'all', pool.length], ['photos', coll.many, pool.length - videoCount], ['videos', 'videos', videoCount]] as const);
+	/** Collections: the tags you put on tracks yourself, most used first. The two kind marks are not collections. */
+	const collections = $derived(coll.kind === 'audio' ? allTags.filter(([t]) => t !== 'mix' && t !== 'single').slice(0, 30) : []);
 	const playlistCount = $derived(pool.filter(isPlaylist).length);
 	const MODES = $derived([['', 'all', pool.length], ['singles', 'singles', pool.length - playlistCount], ['playlists', 'playlists', playlistCount]] as const);
 	const activeCount = $derived(
@@ -103,7 +105,7 @@
 	// ── infinite scroll ───────────────────────────────────────────────────
 	// The whole index is in memory, so "streaming" here means rendering the timeline in chunks as you
 	// scroll (the VG gallery pages from its server instead). Thumbs fetch/decrypt only near the screen.
-	const CHUNK = 160;
+	const CHUNK = coll.kind === 'audio' ? 400 : 160; // sound rows are text only: take bigger bites
 	let renderCount = $state(CHUNK);
 	const windowed = $derived(limitGroups(groups, renderCount));
 	const hasMore = $derived(renderCount < shown.length);
@@ -116,7 +118,7 @@
 	});
 	$effect(() => {
 		if (!sentinel || !hasMore) return;
-		const io = new IntersectionObserver(([hit]) => { if (hit.isIntersecting) renderCount += CHUNK; }, { root: sentinel.closest('.page-content'), rootMargin: '1500px' });
+		const io = new IntersectionObserver(([hit]) => { if (hit.isIntersecting) renderCount += CHUNK; }, { root: sentinel.closest('.page-content'), rootMargin: coll.kind === 'audio' ? '4000px' : '1500px' });
 		io.observe(sentinel);
 		return () => io.disconnect();
 	});
@@ -220,6 +222,23 @@
 			{#if photoState.loading}
 				<p class="status">loading…</p>
 			{:else if all.length > 0}
+				{#if coll.kind === 'audio'}
+					<div class="chips modes" role="group" aria-label="show">
+						{#each MODES as [value, label, n] (value)}
+							<button class="chip {(filter.mode ?? '') === value ? 'include' : 'off'}" aria-pressed={(filter.mode ?? '') === value} onclick={() => (filter.mode = value)}>{label} <span class="n">{n}</span></button>
+						{/each}
+					</div>
+				{/if}
+
+				{#if coll.kind === 'audio' && collections.length}
+					<div class="chips scroll" role="group" aria-label="collections">
+						<span class="label">collections</span>
+						{#each collections as [t, n] (t)}
+							<button class="chip {tagState(t)}" onclick={() => cycleTag(t)}>{tagState(t) === 'exclude' ? '− ' : ''}{t} <span class="n">{n}</span></button>
+						{/each}
+					</div>
+				{/if}
+
 				<div class="bar">
 					<div class="searchbox">
 						<input class="search" type="search" placeholder="search {coll.many}, or type a tag…" bind:value={filter.text} aria-label="search {coll.many}"
@@ -244,7 +263,7 @@
 					{#if coll.kind !== 'audio'}
 						<button class="btn" onclick={() => (newestFirst = !newestFirst)} title="sort order">{newestFirst ? 'newest first' : 'oldest first'}</button>
 					{/if}
-					{#if coll.kind === 'image'}
+					{#if coll.kind === 'image' || coll.kind === 'audio'}
 						<button class="btn" class:on={selecting} aria-pressed={selecting} onclick={() => (selecting ? endSelecting() : (selecting = true))}>{selecting ? 'done' : 'select'}</button>
 					{/if}
 				</div>
@@ -253,14 +272,6 @@
 					<div class="chips" role="group" aria-label="show">
 						{#each MEDIA as [value, label, n] (value)}
 							<button class="chip {filter.media === value ? 'include' : 'off'}" aria-pressed={filter.media === value} onclick={() => (filter.media = value)}>{label} <span class="n">{n}</span></button>
-						{/each}
-					</div>
-				{/if}
-
-				{#if coll.kind === 'audio'}
-					<div class="chips" role="group" aria-label="show">
-						{#each MODES as [value, label, n] (value)}
-							<button class="chip {(filter.mode ?? '') === value ? 'include' : 'off'}" aria-pressed={(filter.mode ?? '') === value} onclick={() => (filter.mode = value)}>{label} <span class="n">{n}</span></button>
 						{/each}
 					</div>
 				{/if}
@@ -341,7 +352,7 @@
 						{#if people.length}
 							<p class="label">people</p>
 							<div class="chips">
-								{#each people as [p, n] (p)}
+								{#each (coll.kind === 'audio' ? people.slice(0, 40) : people) as [p, n] (p)}
 									<button class="chip {filter.people.includes(p) ? 'include' : 'off'}" onclick={() => togglePerson(p)}>{p} <span class="n">{n}</span></button>
 								{/each}
 							</div>
@@ -526,4 +537,7 @@
 	.more { text-align: center; font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--clr-text); opacity: 0.5; padding: 2rem 0; }
 	.count { font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; color: var(--clr-text); opacity: 0.6; margin-top: 2rem; }
 	.gplay { margin-left: .6rem; background: none; border: 1px solid rgba(var(--ui-rgb), .35); color: inherit; border-radius: 999px; min-width: 2rem; min-height: 2rem; font-size: .8rem; cursor: pointer; vertical-align: middle; }
+	.chips.scroll { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: thin; }
+	.chips.scroll .chip, .chips.scroll .label { flex: none; }
+	.chips.modes { margin-bottom: .5rem; }
 </style>
