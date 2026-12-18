@@ -2,12 +2,14 @@
 // (queueLogic.ts); this module is the thin part that touches the element, the signed stream link and Media Session.
 import type { PhotoEntry } from '$lib/photos/photosLogic';
 import type { ContainerApi } from '$lib/photos/containerApi';
-import { emptyQueue, currentId, startQueue, nextIndex, prevIndex, playNext, pruneQueue, type Queue, type Repeat } from './queueLogic';
+import { emptyQueue, currentId, startQueue, nextIndex, prevIndex, playNext, pruneQueue, removeAt, moveTo, enqueue, clearUpcoming, parseQueue, type Queue, type Repeat } from './queueLogic';
 
 const VOLUME_KEY = 'cwc-music-volume';
+const QUEUE_KEY = 'cwc-music-queue';
 
 function makePlayer() {
-	let _q = $state<Queue>(emptyQueue());
+	// The queue survives a reload (ids only; the page hands the tracks back through hydrate()).
+	let _q = $state<Queue>(typeof localStorage === 'undefined' ? emptyQueue() : parseQueue(localStorage.getItem(QUEUE_KEY)));
 	let _tracks = $state<Record<string, PhotoEntry>>({});
 	let _api: ContainerApi | null = null;
 	let _playing = $state(false);
@@ -106,7 +108,7 @@ function makePlayer() {
 			void load();
 		},
 		toggle() {
-			if (!el || !el.src) return;
+			if (!el || !el.src) { if (current()) void load(); return; } // restored after a reload: nothing loaded yet
 			if (!el.paused) { el.pause(); return; }
 			// Paused for hours, or the last attempt failed: the old link may be dead, so take a new one.
 			if (_error || Date.now() - linkAt > LINK_MAX_AGE_MS) void load(_pos); else void el.play();
@@ -124,6 +126,29 @@ function makePlayer() {
 			_q = playNext(_q, e.id);
 			if (empty) void load();
 		},
+		/** After a reload: give the restored queue its tracks back, without starting anything. */
+		hydrate(list: PhotoEntry[], api: ContainerApi) {
+			if (!_q.ids.length) return;
+			_api = api;
+			const want = new Set(_q.ids), have = _tracks;
+			const add = list.filter((e) => want.has(e.id) && !have[e.id]);
+			if (add.length) _tracks = { ...have, ...Object.fromEntries(add.map((e) => [e.id, e])) };
+		},
+		jump(i: number) { if (i >= 0 && i < _q.ids.length) { _q = { ..._q, index: i }; void load(); } },
+		remove(i: number) {
+			const was = _q.index === i;
+			_q = removeAt(_q, i);
+			if (was) { if (_q.index < 0) player.stop(); else void load(); }
+		},
+		move(from: number, to: number) { _q = moveTo(_q, from, to); },
+		enqueue(e: PhotoEntry, api: ContainerApi) {
+			_api = api; _tracks = { ..._tracks, [e.id]: e };
+			const empty = _q.index < 0;
+			_q = enqueue(_q, e.id);
+			if (empty) void load();
+		},
+		clearUpcoming() { _q = clearUpcoming(_q); },
+		track(id: string) { return _tracks[id] ?? null; },
 		/** Drop queued tracks that no longer exist (trashed); the playing one stays. */
 		prune(alive: ReadonlySet<string>) {
 			if (!_q.ids.some((i) => !alive.has(i) && i !== currentId(_q))) return;
@@ -138,6 +163,9 @@ function makePlayer() {
 		toggleShuffle() { _shuffle = !_shuffle; },
 		stop() { loadToken++; el?.pause(); if (el) el.removeAttribute('src'); _q = emptyQueue(); _playing = false; _pos = 0; _dur = 0; _error = ''; }
 	};
+	if (typeof localStorage !== 'undefined') {
+		$effect.root(() => { $effect(() => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify({ ids: _q.ids, index: _q.index })); } catch { /* private mode */ } }); });
+	}
 	return player;
 }
 

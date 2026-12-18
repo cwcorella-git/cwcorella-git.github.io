@@ -53,6 +53,42 @@ export function pruneQueue(q: Queue, alive: ReadonlySet<string>): Queue {
 	return { ids, index: cur ? ids.indexOf(cur) : -1 };
 }
 
+/** Take the track at `i` out of the queue. Removing the playing one leaves the next in its place (index unchanged). */
+export function removeAt(q: Queue, i: number): Queue {
+	if (i < 0 || i >= q.ids.length) return q;
+	const ids = q.ids.filter((_, k) => k !== i);
+	const index = i < q.index ? q.index - 1 : q.index;
+	return { ids, index: index >= ids.length ? ids.length - 1 : index };
+}
+
+/** Move the track at `from` to `to`; the playing track stays the playing track wherever it lands. */
+export function moveTo(q: Queue, from: number, to: number): Queue {
+	if (from === to || from < 0 || to < 0 || from >= q.ids.length || to >= q.ids.length) return q;
+	const cur = currentId(q);
+	const ids = [...q.ids];
+	const [m] = ids.splice(from, 1);
+	ids.splice(to, 0, m);
+	return { ids, index: cur ? ids.indexOf(cur) : -1 };
+}
+
+/** Add to the end ("add to queue"). A track already waiting later is left where it is. */
+export function enqueue(q: Queue, id: string): Queue {
+	if (q.index < 0) return { ids: [id], index: 0 };
+	return q.ids.indexOf(id) > q.index ? q : { ids: [...q.ids, id], index: q.index };
+}
+
+/** Everything after the playing track, dropped. The playing track stays. */
+export const clearUpcoming = (q: Queue): Queue => (q.index < 0 ? q : { ids: q.ids.slice(0, q.index + 1), index: q.index });
+
+/** A saved queue read back from storage: anything malformed is an empty queue. */
+export function parseQueue(raw: string | null): Queue {
+	try {
+		const v = JSON.parse(raw ?? '');
+		if (Array.isArray(v?.ids) && v.ids.every((x: unknown) => typeof x === 'string') && Number.isInteger(v.index) && v.index < v.ids.length) return { ids: v.ids, index: Math.max(v.index, -1) };
+	} catch { /* none saved */ }
+	return emptyQueue();
+}
+
 export const stamp = (s: number | undefined | null): string => {
 	if (!s || !Number.isFinite(s) || s < 0) return '0:00';
 	const m = Math.floor(s / 60), r = Math.floor(s % 60);
