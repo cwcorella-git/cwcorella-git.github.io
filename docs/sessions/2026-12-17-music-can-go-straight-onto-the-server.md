@@ -124,21 +124,40 @@ Offered order, the operator picked "whole card, to /data". About 196 GB across f
 Row 5 is no longer blocked: it is the first stage of that service. At 22:13 it ran at about 2 MB/s (239 files,
 10.9 GB staged, no rsync errors): about 6 h for the music, about a day for everything, if the rate holds.
 
+## 7. The whole card was faster than the first folder, and the 17 failures were one limit
+
+The estimate of about a day was too slow. Music copied in 5.7 h (22:08 to 03:48, about 2 MB/s), then `added`
+(22 min) and `VIDEOS` (53 min) went much faster; the card is not uniformly slow. No rsync errors so far.
+
+Import `RESULT`: 1,483 added, 87 already there, 2 wma converted to flac, 0 checksum mismatches, 17 failed.
+`TAGS` over 1,552 records: 678 no artist, 1,283 no album, 670 no title, 1,390 no track number, so most of the
+library will group under "unknown artist" / "no album". All 17 failures were the same cause: mp3 files of 427 MB
+to 1.3 GB, over `photos.MAX_BYTES` (400 MB), which the importer borrowed from the photo code. Operator chose to
+import them; reran with `MUSIC_MAX_MB=2000`: failure list empty, container 42 GB to 52 GB, staging holds only
+empty folders. First failure list kept at `/data/card-backup/music-import-failed.first.txt` (real names, not for git).
+
+| # | item | state |
+|---|---|---|
+| 5 | Copy MUSIC to staging and import | **done** — library-api `16bb2e1`, limit override `5cca717` |
+| 9 | Back up the whole card to `/data` | **in progress** — music, `added`, `VIDEOS` done; `PODCASTS` running at 06:20 (104 GB so far) |
+| 10 | Play a big file and a normal track on `/music` | **proposed** — nothing from the import has been played |
+
+Never verified: playback of any imported track (symlink path, big mp3s on a phone), the grouping on screen, tags on
+real files shown by the page. 17 files over 400 MB are probably mixes; slow to stream.
+
 ## Resume here
 
-Rows 5 and 9. **Running:** user service `card-backup` (script `/data/card-backup/copy.sh`, log
-`/data/card-backup/copy.log`, which holds real file names: keep out of git). Watcher `bw7kwroc8` exits when the
-music copy ends or the service stops. Do not reboot or unplug the reader.
+Row 9. **Running:** user service `card-backup` (`/data/card-backup/copy.sh`, log `/data/card-backup/copy.log`,
+which holds real names: keep out of git). Remaining order: `PODCASTS` (36 GB), `GAMING` (19 GB), rest of card.
+Do not reboot or unplug the reader. The earlier watcher is finished; none is running.
 
-1. Read progress: `grep -v '^rsync' /data/card-backup/copy.log` (stage and exit lines) and
-   `grep -c '^rsync' /data/card-backup/copy.log` (errors). Order: music audio, import (only if the music copy
-   exits 0), `added`, `VIDEOS`, `PODCASTS`, `GAMING`, rest. Destination `/data/card-backup/files/`.
-2. After a failure or dropout: check the device name (`lsblk`; it was `/dev/sdc1`, it changes on replug),
-   `sudo umount -l /mnt/card`, `sudo mount -t exfat -o ro,uid=1000,gid=1000,umask=077 /dev/sdX1 /mnt/card`, then
-   rerun the same `systemd-run --user --unit=card-backup ... /bin/bash /data/card-backup/copy.sh`; finished files
-   are skipped. `systemctl --user reset-failed card-backup` first if the unit name is taken.
-3. Import: look for `RESULT`/`TAGS` in the log; failures in `/data/music-import-failed.txt`. Then play a track (or
-   ask the operator to), and remove `/data/music-staging` only once nothing failed and nothing unimported is left.
-4. When all done: compare file counts and sizes per folder with the card, then unmount.
+1. Progress: `systemctl --user is-active card-backup`; `grep -vE '^rsync' /data/card-backup/copy.log | tail`;
+   `grep -c '^rsync' /data/card-backup/copy.log` (errors).
+2. After a dropout: `lsblk` (was `/dev/sdc1`), `sudo umount -l /mnt/card`,
+   `sudo mount -t exfat -o ro,uid=1000,gid=1000,umask=077 /dev/sdX1 /mnt/card`,
+   `systemctl --user reset-failed card-backup`, then
+   `systemd-run --user --unit=card-backup -p StandardOutput=append:/data/card-backup/copy.log -p StandardError=append:/data/card-backup/copy.log /bin/bash /data/card-backup/copy.sh`.
+3. When "all done": compare per-folder counts and sizes with the card, remove `/data/music-staging`, unmount
+   `/mnt/card`. Then have a track played (row 10).
 
-No unlanded work. The coldstore drive dropped off when the card was moved (it was not unlocked or mounted).
+No unlanded work. The coldstore drive is still not unlocked or mounted.
