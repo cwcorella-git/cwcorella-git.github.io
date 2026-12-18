@@ -185,7 +185,7 @@
 			<button class="lb-btn" onclick={() => step(-1)} disabled={openIndex <= 0} aria-label="previous">‹</button>
 			<button class="lb-btn" onclick={() => step(1)} disabled={openIndex >= flat.length - 1} aria-label="next">›</button>
 		</div>
-		<div class="lb-body">
+		<div class="lb-body" class:solo={coll.kind !== 'image'}>
 			{#if coll.kind === 'image'}<div class="lb-img">
 				{#if videoUrl && !videoFailed}
 					<!-- svelte-ignore a11y_media_has_caption -->
@@ -304,14 +304,19 @@
 	.lb-img img.blur { filter: blur(2px); opacity: 0.85; }
 	.lb-note { position: absolute; bottom: 0.3rem; font-size: 0.64rem; letter-spacing: 0.08em; opacity: 0.7; margin: 0; }
 	.lb-note.err { color: #f0a0a0; opacity: 1; max-width: 90%; text-align: center; }
-	.lb-info { padding: 1rem 1.25rem 3rem; max-width: 46rem; width: 100%; margin: 0 auto; box-sizing: border-box; }
+	/* the details are one tidy card; with no picture (sound) it sits centred instead of in the corner */
+	.lb-info { padding: 1.1rem 1.25rem 1.4rem; max-width: 46rem; width: calc(100% - 1.5rem); margin: 0.5rem auto 2rem; box-sizing: border-box; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; }
+	.solo { justify-content: center; align-items: center; }
+	.solo .lb-info { max-width: 32rem; margin: auto; }
+	.solo h2 { font-size: 1.3rem; }
 	h2 { color: #fff; font-size: 1.1rem; margin: 0 0 0.2rem; font-weight: 500; }
 	.when { margin: 0 0 0.8rem; font-size: 0.85rem; }
 	.src { opacity: 0.55; font-size: 0.7rem; letter-spacing: 0.04em; margin-left: 0.4rem; }
 	.caption { font-style: italic; opacity: 0.85; }
 	.note { white-space: pre-wrap; line-height: 1.55; font-size: 0.85rem; }
-	.kv { font-size: 0.74rem; letter-spacing: 0.03em; margin: 0.3rem 0; opacity: 0.88; }
-	.kv b { text-transform: uppercase; font-size: 0.6rem; letter-spacing: 0.12em; opacity: 0.55; margin-right: 0.4rem; font-weight: 500; }
+	.kv { font-size: 0.78rem; letter-spacing: 0.02em; margin: 0; padding: 0.4rem 0; border-top: 1px solid rgba(255, 255, 255, 0.08); opacity: 0.92; display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 0.6rem; overflow-wrap: anywhere; }
+	.kv b { text-transform: uppercase; font-size: 0.58rem; letter-spacing: 0.12em; opacity: 0.55; font-weight: 500; padding-top: 0.15rem; }
+	.kv.ids { display: block; }
 	.kv a { color: #bcd; }
 	.ids { opacity: 0.6; }
 	code { font-size: 0.9em; word-break: break-all; }
@@ -337,6 +342,7 @@
 		.lb-body { flex-direction: row; overflow: hidden; }
 		.lb-img { flex: 1 1 62%; min-height: 0; }
 		.lb-img img, .lb-img video { max-height: calc(100vh - 5rem); }
-		.lb-info { flex: 0 0 min(30rem, 38%); min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; }
+		.lb-info { flex: 0 0 min(30rem, 38%); align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0.5rem 0.75rem 0.75rem 0; width: auto; }
+		.solo .lb-info { flex: 0 1 32rem; align-self: center; max-height: calc(100vh - 6rem); margin: auto; }
 	}
 </style>
