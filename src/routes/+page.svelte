@@ -5,6 +5,7 @@
 	import { homeState, adminState, writeQueue } from '$lib/admin/state.svelte';
 	import { renderMarkdown } from '$lib/admin/markdown';
 	import { onMount } from 'svelte';
+	import { homePanel } from '$lib/admin/homePanel.svelte';
 
 	let editing = $state(false);
 
@@ -41,7 +42,9 @@
 <div class="page">
 
 	<main>
-		{#if editing}
+		{#if adminState.active && homePanel.hidden && !editing}
+			<!-- hidden from the admin look tab; only this admin's browser -->
+		{:else if editing}
 			<HomeEditor content={content} onSave={save} onCancel={() => (editing = false)} />
 		{:else if !open}
 			<button class="restore" data-glass onclick={toggle} aria-expanded="false" title="Show">+ home</button>
