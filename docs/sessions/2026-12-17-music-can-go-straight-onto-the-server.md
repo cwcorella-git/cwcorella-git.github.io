@@ -11,7 +11,7 @@ so far; nothing imported.
 | 23 | Hash the 18 skipped tracks; second copy of music off `/data`; check Srsly Wrong / Jacob Geller transcripts are in the library | **proposed** — card stays unwiped until done |
 | 24 | Skeleton placeholders for media, links, journals, papers, library (section 12) | **done** — `c9481ec` (built and tested; never seen on a screen) |
 | 25 | Spec: merge saved-links into the public Links tab, deep entries only (section 13) | **done** — `1402c0c` (spec only, nothing built) |
-| 26 | Links merge. Steps 1 to 4 done (survey, stars field `c844fa4`, stars fetch, 55 published `b1ad9cd`). Steps 5 to 8 (admin toggle, sealed assignments, gamedev merge, retire saved-links) not started | **in progress** |
+| 26 | Links merge. Done: survey, stars `c844fa4`, 55 published `b1ad9cd`, A5 dropped (the nav tab already has the page toggle), sealed project assignments `1b81eab`, A7 needed no merge, 18 overlaps taken off the Links tab `7de8b4d` (458 items), saved-links deprecated (`76c2d84` there). Not seen on a screen | **done, unverified** |
 | 27 | Open questions answered: sealed file for assignments, stars only, 12 gated entries stay private, 139 gamedev entries merge into assets | **done** — `fe8d87f` |
 | 28 | Card ejected (sudo detach; udisks refused). Unwiped, contents untouched | **done** |
 
@@ -137,3 +137,16 @@ Next: plan Part A step 3, fetch GitHub stars in `~/Projects/apps/saved-links` (c
 ## Resume here (after step 4)
 
 Next: Part A step 5, the admin panel `resources` public/private toggle in `AdminPanel.svelte`. Then 6 (sealed assignments), 7 (gamedev merge into `assets-index.json`), 8 (retire saved-links; ask before deleting `/links` or `links-index.enc`), then Part B and C per the plan file. The untracked `rstu-connect/data/saved-links-civic-personal.md` must never be committed.
+
+## 16. The toggle already existed, and the merge was already merged (2026-12-19)
+
+- **Believed:** the admin panel needs a per-link `resources` switch (A5). **Found:** the panel's `nav` tab already switches the `resources` page between public and admin (now `admin`); the operator confirmed that is the toggle. A5 dropped; spec corrected.
+- **Believed:** 139 gamedev entries must be merged into the assets tab. **Found:** all 142 asset-index records sourced from saved-links are already among the 1,508 assets rows (0 missing). 18 of them were also public Links rows; the operator chose to take them off Links. Exported again: 458 items.
+- **A6 built:** `src/lib/resources/assignments.ts` (pure, 6 tests), `assignmentsStore.svelte.ts`, and an admin-only project filter and `+ project` control on the Links tab. The sealed file `static/docs/private/resource-assignments.enc` does not exist until the first assignment is saved. The public data carries none of it.
+- **A8 is partial on purpose:** saved-links CLAUDE.md now says deprecated and points at the site. The repo stays as the archive and exporter source, because 700 non-public entries (light, private, civic, personal) exist only there. Full retirement needs a sealed copy of them on the site. Not built; operator's call.
+- Checks: 606 tests pass, build passes, `npm run check` shows only the 3 old errors and 1 old warning. The `nav` `resources` item is still `admin`, so visitors do not see the 458 links yet.
+- **Never verified:** any of this on a screen (the project control, the 458 rows, stars, skeletons, flat list, lightbox card), and the deploys of `1b81eab` and `7de8b4d`.
+
+## Resume here (after step 8)
+
+Next: Part B, the card checks (operator plugs the card in; `sudo mount -o ro /dev/sdc1 /mnt/card`). Then Part C, the operator's phone check. Open for the operator: make the `resources` nav item public; a sealed copy of the non-public catalogue so saved-links can be fully retired. The `rstu-connect` civic/personal file stays untracked.
