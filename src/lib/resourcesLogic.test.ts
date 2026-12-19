@@ -51,3 +51,28 @@ describe('formatStars', () => {
 		expect([0, 842, 1000, 1234, 15600].map(formatStars)).toEqual(['0', '842', '1k', '1.2k', '16k']);
 	});
 });
+
+import { sortResources, facetOf, plain } from './resourcesLogic';
+describe('facets and sorts', () => {
+	const cl = [{ id: 'a', name: 'A', description: '' }, { id: 'b', name: 'B', description: '' }] as Cluster[];
+	const mk = (id: string, o: Partial<Resource> = {}) => ({ id, name: id, url: 'https://x.test', cluster: 'a', kind: 'project', oneLiner: '', license: 'permissive', cost: 'free', selfHostable: null, decentralized: null, tags: [], verified: true, ...o }) as Resource;
+	it('filters on kind, license and cost', () => {
+		const f = { query: '', cluster: '', selfHostableOnly: false };
+		expect(matches(mk('x'), { ...f, kind: 'service' })).toBe(false);
+		expect(matches(mk('x'), { ...f, kind: 'project', license: 'permissive', cost: 'free' })).toBe(true);
+		expect(matches(mk('x'), { ...f, cost: 'paid-one-time' })).toBe(false);
+	});
+	it('sorts stars high to low with unstarred last', () => {
+		const out = sortResources([mk('n'), mk('lo', { stars: 5 }), mk('hi', { stars: 900 })], 'stars', cl);
+		expect(out.map((r) => r.id)).toEqual(['hi', 'lo', 'n']);
+	});
+	it('sorts topic by cluster order then name', () => {
+		const out = sortResources([mk('z', { cluster: 'a' }), mk('m', { cluster: 'b' }), mk('c', { cluster: 'a' })], 'topic', cl);
+		expect(out.map((r) => r.id)).toEqual(['c', 'z', 'm']);
+	});
+	it('counts facets, dropping not-applicable', () => {
+		const out = facetOf([mk('1'), mk('2'), mk('3', { license: 'not-applicable' }), mk('4', { license: null })], (r) => r.license);
+		expect(out).toEqual([['permissive', 2]]);
+		expect(plain('paid-one-time')).toBe('paid one time');
+	});
+});
