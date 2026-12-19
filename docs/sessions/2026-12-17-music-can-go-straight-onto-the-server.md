@@ -9,6 +9,9 @@ so far; nothing imported.
 | 2 | Server-side bulk import of MUSIC into the music container | **proposed** — not started |
 | 22 | Verify the card backup, trace the 18-track gap (section 11) | **done** — `5be39a1` (names and sizes only, no hashes) |
 | 23 | Hash the 18 skipped tracks; second copy of music off `/data`; check Srsly Wrong / Jacob Geller transcripts are in the library | **proposed** — card stays unwiped until done |
+| 24 | Skeleton placeholders for media, links, journals, papers, library (section 12) | **done** — `c9481ec` (built and tested; never seen on a screen) |
+| 25 | Spec: merge saved-links into the public Links tab, deep entries only (section 13) | **done** — `1402c0c` (spec only, nothing built) |
+| 26 | Build the links merge: mark deep entries public, re-export, optional `stars` field, retire saved-links | **proposed** — waits on the open questions in section 13 |
 
 ## 1. The frontend needs nothing to be populated
 
@@ -64,6 +67,26 @@ Asked "did we copy everything off the card?". The session docs held one pointer 
 - **Operator's note:** the card also holds podcasts (Srsly Wrong) and Jacob Geller material, and the operator expects
   transcripts for them to be in the library already. **Not checked.**
 
+## 12. The loading jolt was text swapping for content (2026-12-19)
+
+Believed: pages were slow. Found: most showed a line of text ("loading…", "decrypting index…") or nothing, then the
+content popped in at a different height. Admin pages drew nothing at all until the stored login was restored. Added
+one `Skeleton.svelte` (rows or tiles, shimmer, off under reduced motion) and used it on the media pages, links,
+journals, papers and library, plus the pre-login gap on the media pages. `/`, `/feeds`, `/resources` are
+prerendered and needed nothing. Tests 598 pass, build ok. NOT seen on a screen; heights may not match the real rows.
+The music scroll/load delay (row 18) is separate and untouched.
+
+## 13. The public Links tab is already the public slice of saved-links (2026-12-19)
+
+Asked what it would take to make links as comprehensive as game assets. Assets has per-row type, store, summary,
+cost, licence, rating, images, families, detail records; links is title, tags, notes. Operator chose the public tab
+(`/resources` links), to fold saved-links into it and retire saved-links. A Sonnet agent surveyed (read-only): the
+catalogue has 1,158 entries, not the 909 its CLAUDE.md says; the tab's 421 items are exactly its `public:true`
+slice; there is no star field and no project-assignment field anywhere. Operator decisions: deep entries only; the
+admin panel's `resources` tab is the only public/private toggle; civic-reno and personal links go to an uncommitted
+file in rstu-connect (`data/saved-links-civic-personal.md`, 55 entries, untracked, real content, never commit);
+stars replace rating where they exist. Spec: `docs/superpowers/specs/2026-12-19-links-tab-merge.md`.
+
 ## Open
 
 Never seen on a screen: the flat list and its menus, the lightbox card (desktop and phone), the queue panel, select mode,
@@ -85,3 +108,8 @@ Card (added 2026-12-19): in the USB reader as `/dev/sdc1`, unmounted. To read: `
 read with `sudo`, then `sudo umount /mnt/card`. Next if asked: row 23. The card file list used for the trace lived in
 the scratchpad only (real file names), so it is not in git. The table above lists only some rows; sections 10 and 11
 and Open are the fuller record.
+
+Links merge (added 2026-12-19): spec pushed as `1402c0c`, nothing built, no entries flipped public. Open before row 26:
+where project assignments are stored and kept private on a public tab; what sentiment means for non-GitHub items;
+the 2 credentialed URLs and 10 private catalogue entries need a human look. The untracked file in
+`~/Projects/rstu-connect/data/` is at risk from a `git add -A` there. Skeletons (`c9481ec`) are owed a look on a phone.
