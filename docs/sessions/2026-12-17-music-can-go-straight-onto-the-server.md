@@ -150,3 +150,15 @@ Next: Part A step 5, the admin panel `resources` public/private toggle in `Admin
 ## Resume here (after step 8)
 
 Next: Part B, the card checks (operator plugs the card in; `sudo mount -o ro /dev/sdc1 /mnt/card`). Then Part C, the operator's phone check. Open for the operator: make the `resources` nav item public; a sealed copy of the non-public catalogue so saved-links can be fully retired. The `rstu-connect` civic/personal file stays untracked.
+
+## 17. Interface pass: the Links tab copied the assets tab, and two admin asks (2026-12-19)
+
+- **Links tab rebuilt** (`56cc49b`, `77e14a7`): new `LinksTab.svelte` in the assets tab's shape. Filters down the side (topic, kind, license, cost, self-hostable, sort Topic / Name / Stars), a card grid, a detail dialog, load-more. Stars show as a badge on the card. Pure logic added to `resourcesLogic.ts` (`sortResources`, `facetOf`, `plain`, optional `kind/license/cost` on `Filter`), 4 new tests. The admin project filter and `+ project` control moved into the dialog and sidebar. **The jump rail was dropped**; the topic filter and grouped headings stand in for it.
+- **Hide home text panel** (`e0c3a78`): a button on the look tab, per browser (`cwc-home-hidden`), admin-only effect; visitors always see the panel. It hides the "+ home" pill too, and the edit button with it. A site-wide version (published through the panel) was offered, not built.
+- **Floating notes** (`8647426`): the look tab has `floating notes: edit (N)`, opening a list where each note can be edited or deleted (`thoughtsState.edit/remove/manage`). A draft now replaces the deployed file on load instead of merging, so a deleted note is not revived. The floater was at z-index 40, over the panels; now 0 (above the garden, below panels) and only on `/`.
+- Checks each time: 610 tests, build, `npm run check` only the old 3 errors and 1 warning. The Links tab was rendered once in Chrome at desktop and phone widths (no page errors) before the badge change.
+- **Never verified:** the star badge and topic counts rendered; the hide switch; the notes editor and the floater's new layering, on any screen; the admin project control; the deploys of all three commits. The `resources` nav item is still `admin`.
+
+## Resume here (after the interface pass)
+
+Next, unchanged: Part B card checks (operator plugs the card in; `sudo mount -o ro /dev/sdc1 /mnt/card`), then Part C, the operator's phone check, now including the Links tab, the hide switch and the notes editor. Operator's calls: make `resources` public; sealed copy of the non-public catalogue; site-wide hide for the home panel; floaters on other pages. Preview servers I started were stopped. The `rstu-connect` civic/personal file stays untracked.
