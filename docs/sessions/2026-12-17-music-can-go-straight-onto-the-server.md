@@ -44,6 +44,24 @@ The lightbox info sat in the top-left corner for music because sound has no pict
 row layout. It is now a bordered card, centred when there is no picture, with label/value rows. One shared component, so
 every tab got it. "Newest" sorts by the file's date, which may be the upload time.
 
+## 11. The card is not yet safe to wipe: the music has one copy besides it (2026-12-19)
+
+Asked "did we copy everything off the card?". The session docs held one pointer line and no account, so this is it.
+
+- **Backup:** `/data/card-backup/files`, 141 GB, 6,461 files: `added` 23 GB, `VIDEOS` 65 GB, `PODCASTS` 36 GB (one show,
+  390 mp3 and 1 wav), `GAMING` 19 GB, plus the 5 non-audio files from `MUSIC`. Copied by `copy.sh` (rsync, size-only),
+  finished 2026-12-18 07:52. It deliberately leaves out the `MUSIC` audio.
+- **Verified 2026-12-19, card mounted read-only then unmounted:** a dry-run rsync of everything except `MUSIC` audio
+  against the backup listed zero differences. Names and sizes only, no checksums.
+- **Music:** 1,587 audio files (54.7 GB) on the card, 1,569 rows in the container (52 GB). 2 are wma, stored converted
+  under another name. The other 18 (17 mp3, 1 wav) have no row under the same name and size, but every one has a row
+  of the same size under a different name. The container keys on sha256, so these are almost certainly duplicate
+  content skipped on purpose. **Not hashed**, so "almost certainly" stands. The 17 files over 400 MB are all in.
+- **Single copy:** the music container lives on `/data`, as does the backup. The card is the only second copy of the
+  music, and nothing is offsite.
+- **Operator's note:** the card also holds podcasts (Srsly Wrong) and Jacob Geller material, and the operator expects
+  transcripts for them to be in the library already. **Not checked.**
+
 ## Open
 
 Never seen on a screen: the flat list and its menus, the lightbox card (desktop and phone), the queue panel, select mode,
@@ -57,3 +75,6 @@ Nothing running; both deploys finished green (the lightbox one took 16m45s again
 code commit `43a4524`. Next: look at live `/music` on a phone (list, sort and group menus, lightbox card), play one big
 mp3 and one normal track (row 10), then rows 21, 17, 18. Coldstore drive still locked. Real file names live only in
 `/data/card-backup` (keep out of git).
+
+Card, 2026-12-19: do not wipe it. Needs (a) the 18 duplicates confirmed by hash, (b) a second copy of the music
+container on a disk other than `/data`, (c) the transcript question answered. Card is unmounted, still in the reader.
