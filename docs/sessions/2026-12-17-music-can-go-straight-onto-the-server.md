@@ -11,7 +11,8 @@ so far; nothing imported.
 | 23 | Hash the 18 skipped tracks; second copy of music off `/data`; check Srsly Wrong / Jacob Geller transcripts are in the library | **proposed** — card stays unwiped until done |
 | 24 | Skeleton placeholders for media, links, journals, papers, library (section 12) | **done** — `c9481ec` (built and tested; never seen on a screen) |
 | 25 | Spec: merge saved-links into the public Links tab, deep entries only (section 13) | **done** — `1402c0c` (spec only, nothing built) |
-| 26 | Build the links merge: mark deep entries public, re-export, optional `stars` field, retire saved-links | **proposed** — waits on the open questions in section 13 |
+| 26 | Build the links merge (plan approved 2026-12-19, plan file `~/.claude/plans/woolly-wishing-cupcake-of-*.md`). Step 2 done: optional `stars`/`starsAt` carried by the exporter and shown on the row | **in progress** — step 2 `c844fa4`; steps 3 to 8 not started |
+| 27 | Open questions answered: sealed file for assignments, stars only, 12 gated entries stay private, 139 gamedev entries merge into assets | **done** — `fe8d87f` |
 
 ## 1. The frontend needs nothing to be populated
 
@@ -113,3 +114,12 @@ Links merge (added 2026-12-19): spec pushed as `1402c0c`, nothing built, no entr
 where project assignments are stored and kept private on a public tab; what sentiment means for non-GitHub items;
 the 2 credentialed URLs and 10 private catalogue entries need a human look. The untracked file in
 `~/Projects/rstu-connect/data/` is at risk from a `git add -A` there. Skeletons (`c9481ec`) are owed a look on a phone.
+
+## 14. The deep slice is already published: the merge adds 55, not 500 (2026-12-19)
+
+Believed: deep-only publishing would add a few hundred entries. Measured (read-only, `selectPublic` on a copy with `public` forced true): of 513 deep entries 421 are already public; 55 more pass every gate; 37 are refused (23 personal cluster, 10 private, 4 duplicate); none of the 55 is a GitHub repo. The 607 catalogue-only GitHub repos are light entries, so stars will show on few rows unless light GitHub repos become eligible. That is the operator's call, asked, not answered.
+
+Built: optional `stars`/`starsAt` on `Resource`, `formatStars`, exporter passes a whole-number `stars` and `stars_at` through, row shows `★ 1.2k`. `c844fa4`; 600 tests pass; `npm run check` unchanged (3 old errors, 1 warning). No catalogue entry has stars yet, so nothing visible changed. Not seen on a screen.
+
+## Resume here (links merge, after the 2026-12-19 plan)
+Next: plan Part A step 3, fetch GitHub stars in `~/Projects/apps/saved-links` (cache file, rate limited, `stars` and `stars_at` on the entry), then publish the 55 in ONE export (`mark_public.py`, `node scripts/export-public-links.mjs --confirm`, read the diff stat first; public push is irreversible). Then steps 5 to 8 and Part B (card) and Part C (phone check). Nothing is running; `main` is at `c844fa4` plus this doc. The `rstu-connect` untracked file stays uncommitted.
