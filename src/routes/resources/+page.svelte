@@ -9,6 +9,9 @@
 	} from '$lib/resourcesLogic';
 	import { guideLetter } from '$lib/readingLogic';
 	import JumpRail from '$lib/components/library/JumpRail.svelte';
+	import { adminState } from '$lib/admin/state.svelte';
+	import { assignmentsStore } from '$lib/resources/assignmentsStore.svelte';
+	import { inProject, projectsFor } from '$lib/resources/assignments';
 
 	const items = data.items as Resource[];
 	const clusters = data.clusters as Cluster[];
@@ -21,7 +24,18 @@
 	let dismissed = $state(false);
 
 	let filter = $derived({ query, cluster, selfHostableOnly });
-	let groups = $derived(groupByCluster(items, clusters, filter));
+	// Private projects: only an admin ever loads them, and the public data carries none.
+	let project = $state('');
+	let adding = $state<string | null>(null);
+	let newProject = $state('');
+	$effect(() => { if (adminState.active) void assignmentsStore.load(); });
+	let pool = $derived(adminState.active && project ? inProject(assignmentsStore.data, items, project) : items);
+	let groups = $derived(groupByCluster(pool, clusters, filter));
+	async function addTo(id: string) {
+		const name = newProject;
+		newProject = ''; adding = null;
+		if (name.trim()) await assignmentsStore.assign(id, name);
+	}
 	let flat = $derived(sortByName(groups.flatMap((g) => g.items)));
 	let shown = $derived(flat.length);
 	let clusterName = $derived(clusters.find((c) => c.id === cluster)?.name ?? '');
@@ -121,6 +135,12 @@
 					<button class="pill" onclick={() => applyTag(t)}>{t.label}</button>
 				{/each}
 			</div>
+			{#if adminState.active && assignmentsStore.data.projects.length}
+				<select class="sort-sel" bind:value={project} aria-label="project">
+					<option value="">All projects</option>
+					{#each assignmentsStore.data.projects as p (p)}<option value={p}>{p}</option>{/each}
+				</select>
+			{/if}
 			<select class="sort-sel" bind:value={sort} aria-label="sort by">
 				<option value="topic">Topic</option>
 				<option value="name">Name A–Z</option>
@@ -168,8 +188,22 @@
 		<span class="meta">
 			{withTopic ? (clusters.find((c) => c.id === r.cluster)?.name ?? '') + ' · ' : ''}{r.kind}{#if r.license && r.license !== 'not-applicable' && r.license !== 'unknown'} · {r.license}{/if}{#if r.selfHostable === 'yes'} · self-hostable{/if}{#if r.stars !== undefined} · ★ {formatStars(r.stars)}{/if}
 		</span>
+		{#if adminState.active}
+			<span class="proj">
+				{#each projectsFor(assignmentsStore.data, r.id) as p (p)}
+					<span class="tag-chip">{p}<button class="chip-clear" onclick={() => assignmentsStore.unassign(r.id, p)} aria-label="remove from {p}">×</button></span>
+				{/each}
+				{#if adding === r.id}
+					<input class="proj-in" list="proj-list" bind:value={newProject} placeholder="project" aria-label="project name"
+						onkeydown={(e) => { if (e.key === 'Enter') addTo(r.id); if (e.key === 'Escape') { adding = null; newProject = ''; } }} />
+				{:else}
+					<button class="pill" onclick={() => { adding = r.id; newProject = ''; }} aria-label="add {r.name} to a project">+ project</button>
+				{/if}
+			</span>
+		{/if}
 	</li>
 {/snippet}
+<datalist id="proj-list">{#each assignmentsStore.data.projects as p (p)}<option value={p}></option>{/each}</datalist>
 
 <style>
 	.page { min-height: 100vh; padding-top: 4rem; }
@@ -216,6 +250,8 @@
 		font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase;
 		height: 1.75rem; padding: 0 0.5rem; flex-shrink: 0; cursor: pointer;
 	}
+	.proj { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.35rem; }
+	.proj-in { background: rgba(var(--ui-rgb), 0.06); border: 1px solid var(--glass-border); border-radius: 2px; color: var(--clr-text); font-family: var(--font-ui); font-size: 0.7rem; padding: 0.2rem 0.5rem; }
 	.sort-sel:hover { border-color: rgba(var(--ui-rgb), 0.45); }
 	.list-and-rail { display: flex; align-items: flex-start; gap: 0.5rem; }
 	.body { flex: 1; min-width: 0; }

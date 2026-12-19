@@ -45,3 +45,9 @@ Status: **spec only, nothing built.** Operator answers of 2026-12-19 are quoted 
 10. The 139 gamedev entries are merged into the assets tab: check them against the 1,508 assets rows and add any that are missing. Then the catalogue copy can retire.
 
 Row 26 is no longer blocked on questions. Nothing is built.
+
+## Correction (2026-12-19, build)
+
+Decision 2 was read as a per-link switch in a `resources` admin tab. There is no such tab: the admin panel's `nav` tab already has a page-level public/admin switch for `resources` (currently `admin`). The operator confirmed (2026-12-19) that this is the toggle, so plan step A5 was dropped. Per-link visibility stays decided by the deep tier and the exporter's gates.
+
+Step A6 built: `src/lib/resources/assignments.ts` (pure, tested), `assignmentsStore.svelte.ts` (loads and saves `static/docs/private/resource-assignments.enc` through `adminState.encryptContent()` and `commitFiles`), and an admin-only project filter and `+ project` control on the Links tab. The file does not exist until the first assignment is saved. Never seen on a screen.
