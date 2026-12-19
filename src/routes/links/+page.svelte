@@ -3,6 +3,7 @@
 	import { adminState, writeQueue, linksState } from '$lib/admin/state.svelte';
 	import { archiveState } from '$lib/admin/archive.svelte';
 	import { toast } from '$lib/admin/toast.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import type { LinkMeta } from '$lib/types';
 	import CategorySection from '$lib/components/CategorySection.svelte';
 	import LinkRow from '$lib/components/LinkRow.svelte';
@@ -636,7 +637,7 @@
 		{#if indexError}
 			<p class="status error">{indexError}</p>
 		{:else if !linksState.loaded}
-			<p class="status">decrypting index…</p>
+			<Skeleton count={12} label="decrypting index" />
 		{:else}
 
 			<!-- bulk action bar -->

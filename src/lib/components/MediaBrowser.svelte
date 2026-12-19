@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { tick, untrack } from 'svelte';
 	import { adminState } from '$lib/admin/state.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { archiveState } from '$lib/admin/archive.svelte';
 	import type { PhotoState } from '$lib/photos/photoState.svelte';
 	import type { Collection } from '$lib/photos/collections';
@@ -222,7 +223,7 @@
 			{#if photoState.capsuleError}<p class="status error">{photoState.capsuleError}</p>{/if}
 
 			{#if photoState.loading}
-				<p class="status">loading…</p>
+				<Skeleton kind={coll.kind === 'audio' ? 'rows' : 'tiles'} count={coll.kind === 'audio' ? 12 : 24} label="loading {coll.many}" />
 			{:else if all.length > 0}
 				{#if coll.kind === 'audio'}
 					<div class="chips modes" role="group" aria-label="show">
@@ -455,6 +456,8 @@
 	</div>
 
 	<PhotoLightbox {photoState} {coll} knownTags={allTags} {flat} bind:openId onTag={includeTag} />
+{:else if !adminState.initialized}
+	<div class="page"><div class="inner" data-glass><Skeleton kind={coll.kind === 'audio' ? 'rows' : 'tiles'} count={coll.kind === 'audio' ? 12 : 24} label="loading {coll.many}" /></div></div>
 {/if}
 
 <style>

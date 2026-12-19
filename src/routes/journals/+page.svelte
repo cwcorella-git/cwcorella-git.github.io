@@ -4,6 +4,7 @@
 	import { sealContent, sealContentKey } from '$lib/admin/tlock';
 	import { renderMarkdown } from '$lib/admin/markdown';
 	import { toast } from '$lib/admin/toast.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { generateJournalSlug } from '$lib/admin/slug';
 	import type { JournalMeta } from '$lib/types';
 	import { env } from '$env/dynamic/public';
@@ -800,7 +801,7 @@
 			{#if indexError}
 				<p class="status error">{indexError}</p>
 			{:else if !journalIndexState.loaded}
-				<p class="status">decrypting index…</p>
+				<Skeleton count={8} label="decrypting index" />
 			{:else if journalIndexState.entries.length === 0 && !shared}
 				<p class="status">no entries — click + new or run scripts/encrypt-journals.mjs to populate.</p>
 			{:else}

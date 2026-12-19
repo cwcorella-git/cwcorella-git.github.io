@@ -2,6 +2,7 @@
 	import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { adminState } from '$lib/admin/state.svelte';
 	import { toast } from '$lib/admin/toast.svelte';
 	import { libraryState } from '$lib/library/libraryState.svelte';
@@ -212,7 +213,7 @@
 		</div>
 
 		{#if libraryState.status === 'loading'}
-			<p class="status">loading library…</p>
+			<Skeleton count={14} label="loading library" />
 		{:else if libraryState.status === 'offline'}
 			<p class="status error">library offline — the library service is unreachable.</p>
 		{:else if libraryState.status === 'auth'}

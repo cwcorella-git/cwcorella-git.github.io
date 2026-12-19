@@ -3,6 +3,7 @@
 	import { adminState } from '$lib/admin/state.svelte';
 	import { archiveState } from '$lib/admin/archive.svelte';
 	import { toast } from '$lib/admin/toast.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
 	import PdfView from '$lib/components/PdfView.svelte';
 	import { describePapersError, papersApi } from '$lib/papers/api';
 	import { categoriesOf, filterPapers, parseTags, tagsOf, type Paper } from '$lib/papers/logic';
@@ -134,7 +135,7 @@
 			</div>
 
 			{#if status === 'loading'}
-				<p class="note">loading…</p>
+				<Skeleton count={6} label="loading papers" />
 			{:else if status === 'error'}
 				<p class="note">{error} <button class="btn" onclick={load}>retry</button></p>
 			{:else if status === 'ready'}
