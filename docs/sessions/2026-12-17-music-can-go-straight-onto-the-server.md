@@ -7,6 +7,8 @@ so far; nothing imported.
 |---|---|---|
 | 1 | Baseline feature check of the `/music` frontend and player (Sonnet agent) | **in progress** — report goes to `docs/music-player-baseline.md` |
 | 2 | Server-side bulk import of MUSIC into the music container | **proposed** — not started |
+| 22 | Verify the card backup, trace the 18-track gap (section 11) | **done** — `5be39a1` (names and sizes only, no hashes) |
+| 23 | Hash the 18 skipped tracks; second copy of music off `/data`; check Srsly Wrong / Jacob Geller transcripts are in the library | **proposed** — card stays unwiped until done |
 
 ## 1. The frontend needs nothing to be populated
 
@@ -78,3 +80,8 @@ mp3 and one normal track (row 10), then rows 21, 17, 18. Coldstore drive still l
 
 Card, 2026-12-19: do not wipe it. Needs (a) the 18 duplicates confirmed by hash, (b) a second copy of the music
 container on a disk other than `/data`, (c) the transcript question answered. Card is unmounted, still in the reader.
+
+Card (added 2026-12-19): in the USB reader as `/dev/sdc1`, unmounted. To read: `sudo mount -o ro /dev/sdc1 /mnt/card`,
+read with `sudo`, then `sudo umount /mnt/card`. Next if asked: row 23. The card file list used for the trace lived in
+the scratchpad only (real file names), so it is not in git. The table above lists only some rows; sections 10 and 11
+and Open are the fuller record.
