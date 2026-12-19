@@ -33,4 +33,14 @@ describe('selectPublic', () => {
 	it('lets harmless query params through', () => {
 		expect(leakReason({ ...base, url: 'https://x.com/watch?v=abc&t=5' })).toBeNull();
 	});
+	it('carries a star count only when it is a whole number', () => {
+		const out = selectPublic([
+			{ ...base, id: 'a', public: true, stars: 120, stars_at: '2026-12-19' },
+			{ ...base, id: 'b', public: true, stars: 'lots' },
+			{ ...base, id: 'c', public: true }
+		]).items;
+		expect(out.find((i) => i.id === 'a')).toMatchObject({ stars: 120, starsAt: '2026-12-19' });
+		expect(out.find((i) => i.id === 'b')).not.toHaveProperty('stars');
+		expect(out.find((i) => i.id === 'c')).not.toHaveProperty('stars');
+	});
 });

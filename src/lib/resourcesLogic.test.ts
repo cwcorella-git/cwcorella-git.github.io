@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matches, groupByCluster, host, type Resource, type Cluster } from './resourcesLogic';
+import { matches, groupByCluster, host, formatStars, type Resource, type Cluster } from './resourcesLogic';
 
 const r = (o: Partial<Resource>): Resource => ({ id: 'a', name: 'Alpha', url: 'https://www.a.org/x', cluster: 'c1', kind: 'project',
 	oneLiner: 'mesh radio', license: null, cost: null, selfHostable: 'yes', decentralized: null, tags: ['lora'], verified: true, ...o });
@@ -44,4 +44,10 @@ describe('sortByName / shortLabel', () => {
 		expect(sortByName([r({ id: 'b', name: 'Beta' }), r({ id: 'a', name: '"Alpha' })]).map((x) => x.id)).toEqual(['a', 'b']);
 	});
 	it('falls back for unknown topics', () => expect(shortLabel({ id: 'zz', name: 'Zebra', description: '' })).toBe('ZEBR'));
+});
+
+describe('formatStars', () => {
+	it('abbreviates thousands', () => {
+		expect([0, 842, 1000, 1234, 15600].map(formatStars)).toEqual(['0', '842', '1k', '1.2k', '16k']);
+	});
 });

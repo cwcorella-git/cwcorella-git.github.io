@@ -4,7 +4,7 @@
 	import { parseUrl, type AssetsUrl } from '$lib/assetsLogic';
 	import AssetsTab from '$lib/components/resources/AssetsTab.svelte';
 	import {
-		groupByCluster, host, shortLabel, sortByName, suggestTags,
+		groupByCluster, host, shortLabel, sortByName, suggestTags, formatStars,
 		type Resource, type Cluster
 	} from '$lib/resourcesLogic';
 	import { guideLetter } from '$lib/readingLogic';
@@ -166,7 +166,7 @@
 		<span class="host">{host(r.url)}</span>
 		<p>{r.oneLiner}</p>
 		<span class="meta">
-			{withTopic ? (clusters.find((c) => c.id === r.cluster)?.name ?? '') + ' · ' : ''}{r.kind}{#if r.license && r.license !== 'not-applicable' && r.license !== 'unknown'} · {r.license}{/if}{#if r.selfHostable === 'yes'} · self-hostable{/if}
+			{withTopic ? (clusters.find((c) => c.id === r.cluster)?.name ?? '') + ' · ' : ''}{r.kind}{#if r.license && r.license !== 'not-applicable' && r.license !== 'unknown'} · {r.license}{/if}{#if r.selfHostable === 'yes'} · self-hostable{/if}{#if r.stars !== undefined} · ★ {formatStars(r.stars)}{/if}
 		</span>
 	</li>
 {/snippet}

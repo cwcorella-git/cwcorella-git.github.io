@@ -3,6 +3,15 @@ export interface Resource {
 	id: string; name: string; url: string; cluster: string; kind: string;
 	oneLiner: string; license: string | null; cost: string | null;
 	selfHostable: string | null; decentralized: string | null; tags: string[]; verified: boolean;
+	/** GitHub star count where the item is a repo; absent otherwise. */
+	stars?: number; starsAt?: string;
+}
+
+/** 842 -> '842', 1234 -> '1.2k', 15600 -> '16k'. */
+export function formatStars(n: number): string {
+	if (n < 1000) return String(n);
+	const k = n / 1000;
+	return (k < 10 ? k.toFixed(1).replace(/\.0$/, '') : String(Math.round(k))) + 'k';
 }
 export interface Cluster { id: string; name: string; description: string }
 

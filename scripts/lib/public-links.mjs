@@ -34,7 +34,8 @@ export function project(e) {
 		selfHostable: e.self_hostable ?? null,
 		decentralized: e.decentralized ?? null,
 		tags: Array.isArray(e.tags) ? e.tags : [],
-		verified: e.confidence === 'verified'
+		verified: e.confidence === 'verified',
+		...(Number.isInteger(e.stars) && e.stars >= 0 ? { stars: e.stars, ...(typeof e.stars_at === 'string' ? { starsAt: e.stars_at } : {}) } : {})
 	};
 }
 
