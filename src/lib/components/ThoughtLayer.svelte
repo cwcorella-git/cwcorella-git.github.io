@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
 	import '$lib/styles/popups.css';
 	import { adminState } from '$lib/admin/state.svelte';
 	import { themeState } from '$lib/admin/theme.svelte';
@@ -50,6 +51,8 @@
 	let last = -1;
 
 	function roll() {
+		// the home page's own background only: other pages have panels over it
+		if (page.url.pathname !== '/') return;
 		if (shown || document.hidden || thoughtsState.composing) return;
 		const items = thoughtsState.items;
 		if (Math.random() >= chanceWithin(items.length, TICK_S)) return;
@@ -72,6 +75,25 @@
 	<p class="floater" data-glass style="left:{shown.x}vw; top:{shown.y}vh; --show:{SHOW_MS}ms" aria-live="off">{shown.thought.text}</p>
 {/if}
 
+{#if thoughtsState.managing}
+	<div class="tb-backdrop" role="presentation" onclick={() => thoughtsState.manage(false)}></div>
+	<div class="tb tl popup-glass" role="dialog" aria-modal="true" aria-label="Your notes">
+		{#each [...thoughtsState.items].reverse() as n (n.t)}
+			<div class="note">
+				<textarea rows="3" value={n.text} aria-label="note from {new Date(n.t).toLocaleDateString()}"
+					onchange={(e) => { const v = e.currentTarget.value; if (v.trim() && v.trim() !== n.text) thoughtsState.edit(n.t, v); }}></textarea>
+				<div class="tb-actions">
+					<span class="tb-hint">{new Date(n.t).toLocaleDateString()}</span>
+					<button type="button" onclick={() => thoughtsState.remove(n.t)} aria-label="Delete this note" title="Delete">delete</button>
+				</div>
+			</div>
+		{:else}
+			<p class="tb-hint">{thoughtsState.loaded ? 'no notes yet' : 'loading…'}</p>
+		{/each}
+		<div class="tb-actions"><button type="button" onclick={() => thoughtsState.manage(false)}>close</button></div>
+	</div>
+{/if}
+
 {#if thoughtsState.composing}
 	<div class="tb-backdrop" role="presentation" onclick={backdrop}></div>
 	<div class="tb popup-glass" role="dialog" aria-modal="true" aria-label="Write a thought">
@@ -87,7 +109,8 @@
 <style>
 	.floater {
 		position: fixed;
-		z-index: 40;
+		/* behind the page's panels (z-index 1), in front of the garden */
+		z-index: 0;
 		max-width: min(28rem, 80vw);
 		margin: 0;
 		padding: 0.9rem 1.2rem;
@@ -139,6 +162,8 @@
 		font-size: 1rem;
 		line-height: 1.7;
 	}
+	.tl { max-height: 80vh; overflow-y: auto; }
+	.note { display: flex; flex-direction: column; gap: 0.4rem; }
 	textarea:focus { outline: none; border-color: var(--clr-dark-text); }
 	.tb-actions { display: flex; align-items: center; gap: 0.5rem; justify-content: flex-end; }
 	.tb-hint { margin-right: auto; font-size: 0.65rem; letter-spacing: 0.08em; opacity: 0.6; }

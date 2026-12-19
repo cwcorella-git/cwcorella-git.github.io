@@ -13,6 +13,7 @@ let _items = $state<Thought[]>([]);
 let _loaded = $state(false);
 let _loading: Promise<void> | null = null;
 let _composing = $state(false);
+let _managing = $state(false);
 
 async function readFile(): Promise<Thought[]> {
 	const res = await fetch('/docs/private/thoughts.enc');
@@ -25,20 +26,22 @@ async function readFile(): Promise<Thought[]> {
 // A draft is a write that never reached GitHub (reload before the sync). The
 // deployed file does not have it yet, so it must be merged in, or the next add
 // would overwrite it with a list that lacks it.
-async function readDraft(): Promise<Thought[]> {
+async function readDraft(): Promise<Thought[] | null> {
 	const d = draftStore.load<{ encJson: string }>('thoughts');
-	if (!d?.encJson) return [];
+	if (!d?.encJson) return null;
 	try {
 		const parsed = JSON.parse(await adminState.decryptContent(JSON.parse(d.encJson)));
-		return Array.isArray(parsed) ? parsed : [];
-	} catch { return []; }
+		return Array.isArray(parsed) ? parsed : null;
+	} catch { return null; }
 }
 
 async function load(): Promise<void> {
 	try {
 		const [file, draft] = await Promise.all([readFile(), readDraft()]);
+		// A draft is the whole list as last written, so it replaces the file: merging
+		// would bring back a note that was deleted before the sync.
 		const byT = new Map<number, Thought>();
-		for (const x of [...file, ...draft, ..._items]) byT.set(x.t, x);
+		for (const x of [...(draft ?? file), ..._items]) byT.set(x.t, x);
 		_items = [...byT.values()].sort((a, b) => a.t - b.t);
 		_loaded = true;
 	} catch (e) {
@@ -46,6 +49,13 @@ async function load(): Promise<void> {
 		// written back over the real file as an empty list.
 		console.warn('[thoughts] load failed', e);
 	}
+}
+
+async function save(next: Thought[]): Promise<boolean> {
+	const enc = await adminState.encryptContent(JSON.stringify(next));
+	writeQueue.push({ domain: 'thoughts', encJson: JSON.stringify(enc), message: 'update thoughts' });
+	_items = next;
+	return true;
 }
 
 export const thoughtsState = {
@@ -61,17 +71,28 @@ export const thoughtsState = {
 		return (_loading ??= load().finally(() => { _loading = null; }));
 	},
 
+	get managing() { return _managing; },
+	manage(v: boolean) { if (adminState.active) { _managing = v; if (v) void thoughtsState.ensureLoaded(); } },
+
+	/** Replace the text of one note (an empty text removes it). */
+	async edit(t: number, text: string): Promise<boolean> {
+		await thoughtsState.ensureLoaded();
+		if (!_loaded) { toast.error('could not read your thoughts file; nothing saved'); return false; }
+		const clean = text.trim();
+		const next = clean
+			? _items.map((x) => (x.t === t ? { ...x, text: clean } : x))
+			: _items.filter((x) => x.t !== t);
+		return save(next);
+	},
+	remove(t: number): Promise<boolean> { return thoughtsState.edit(t, ''); },
+
 	async add(text: string): Promise<boolean> {
 		const clean = text.trim();
 		if (!clean) return false;
 		await thoughtsState.ensureLoaded();
 		if (!_loaded) { toast.error('could not read your thoughts file; nothing saved'); return false; }
-		const next = [..._items, { t: Date.now(), text: clean }];
-		const enc = await adminState.encryptContent(JSON.stringify(next));
-		writeQueue.push({ domain: 'thoughts', encJson: JSON.stringify(enc), message: 'update thoughts' });
-		_items = next;
-		return true;
+		return save([..._items, { t: Date.now(), text: clean }]);
 	},
 
-	clear() { _items = []; _loaded = false; _loading = null; _composing = false; },
+	clear() { _items = []; _loaded = false; _loading = null; _composing = false; _managing = false; },
 };

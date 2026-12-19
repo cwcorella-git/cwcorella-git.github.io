@@ -2,6 +2,7 @@
 	// The look tab: every garden element on/off or scaled, the adaptive text, the
 	// glass, and a clock to see any moment of any season.
 	import { onMount } from 'svelte';
+	import { thoughtsState } from '$lib/thoughts/thoughtsState.svelte';
 	import { homePanel, setHomeHidden } from '$lib/admin/homePanel.svelte';
 	import { glassTune, setGlass, resetGlass, type GlassTune } from '$lib/admin/glassTune.svelte';
 	import { sceneTune, setScene, resetScene, SCENE_DEFAULTS, type SceneKey } from '$lib/admin/sceneTune.svelte';
@@ -159,6 +160,10 @@
 		<label class="row">
 			<span>home text panel</span>
 			<button class="chip" class:on={homePanel.hidden} onclick={() => setHomeHidden(!homePanel.hidden)} aria-pressed={homePanel.hidden}>{homePanel.hidden ? 'hidden (this browser)' : 'shown'}</button>
+		</label>
+		<label class="row">
+			<span>floating notes</span>
+			<button class="chip" onclick={() => thoughtsState.manage(true)}>edit ({thoughtsState.items.length})</button>
 		</label>
 	</section>
 
