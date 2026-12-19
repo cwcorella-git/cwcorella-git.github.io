@@ -11,8 +11,9 @@ so far; nothing imported.
 | 23 | Hash the 18 skipped tracks; second copy of music off `/data`; check Srsly Wrong / Jacob Geller transcripts are in the library | **proposed** — card stays unwiped until done |
 | 24 | Skeleton placeholders for media, links, journals, papers, library (section 12) | **done** — `c9481ec` (built and tested; never seen on a screen) |
 | 25 | Spec: merge saved-links into the public Links tab, deep entries only (section 13) | **done** — `1402c0c` (spec only, nothing built) |
-| 26 | Build the links merge (plan approved 2026-12-19, plan file `~/.claude/plans/woolly-wishing-cupcake-of-*.md`). Step 2 done: optional `stars`/`starsAt` carried by the exporter and shown on the row | **in progress** — step 2 `c844fa4`; steps 3 to 8 not started |
+| 26 | Links merge. Steps 1 to 4 done (survey, stars field `c844fa4`, stars fetch, 55 published `b1ad9cd`). Steps 5 to 8 (admin toggle, sealed assignments, gamedev merge, retire saved-links) not started | **in progress** |
 | 27 | Open questions answered: sealed file for assignments, stars only, 12 gated entries stay private, 139 gamedev entries merge into assets | **done** — `fe8d87f` |
+| 28 | Card ejected (sudo detach; udisks refused). Unwiped, contents untouched | **done** |
 
 ## 1. The frontend needs nothing to be populated
 
@@ -123,3 +124,16 @@ Built: optional `stars`/`starsAt` on `Resource`, `formatStars`, exporter passes 
 
 ## Resume here (links merge, after the 2026-12-19 plan)
 Next: plan Part A step 3, fetch GitHub stars in `~/Projects/apps/saved-links` (cache file, rate limited, `stars` and `stars_at` on the entry), then publish the 55 in ONE export (`mark_public.py`, `node scripts/export-public-links.mjs --confirm`, read the diff stat first; public push is irreversible). Then steps 5 to 8 and Part B (card) and Part C (phone check). Nothing is running; `main` is at `c844fa4` plus this doc. The `rstu-connect` untracked file stays uncommitted.
+
+
+## 15. Update after the plan was re-approved (2026-12-19)
+
+- Operator rulings: deep only for now (light GitHub repos not eligible); saved-links is to be deprecated, cwcorella is the only home.
+- Stars: `fetch_stars.py` in saved-links (commit `f99b669`, private repo) fetched 14 of the 15 deep GitHub entries; one failed, cause not looked at.
+- Published 55 more deep links in one export, refused 0: 476 items, 14 with stars. Pushed `b1ad9cd`. 600 tests and the build pass; `npm run check` not rerun.
+- NOT verified: nothing seen on a screen, including the star count on a row.
+- The card was ejected at the operator's request. Part B checks on it need it plugged back in; mount read-only.
+
+## Resume here (after step 4)
+
+Next: Part A step 5, the admin panel `resources` public/private toggle in `AdminPanel.svelte`. Then 6 (sealed assignments), 7 (gamedev merge into `assets-index.json`), 8 (retire saved-links; ask before deleting `/links` or `links-index.enc`), then Part B and C per the plan file. The untracked `rstu-connect/data/saved-links-civic-personal.md` must never be committed.
