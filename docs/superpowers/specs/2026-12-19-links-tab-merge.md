@@ -36,3 +36,12 @@ Status: **spec only, nothing built.** Operator answers of 2026-12-19 are quoted 
 - The 2 credentialed URLs and 10 private entries need a human look before any flag changes.
 - Whether the 139 gamedev entries stay in the catalogue or are removed after retirement.
 - Never verified: that deep-only yields the expected count; the tab with 500+ rows on a phone (it has a jump rail but has not been loaded at that size).
+
+## Answers to the open questions (operator, 2026-12-19)
+
+7. Project assignments and filters live in a sealed file (content key, committed, like `/photos` captions). The public tab carries none of it; admin decrypts.
+8. Sentiment is a star count only, where one exists. Reviews wait for enrichment.
+9. The 2 credentialed URLs and 10 private entries stay private and out of the export. Reviewed later.
+10. The 139 gamedev entries are merged into the assets tab: check them against the 1,508 assets rows and add any that are missing. Then the catalogue copy can retire.
+
+Row 26 is no longer blocked on questions. Nothing is built.
