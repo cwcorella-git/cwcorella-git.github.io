@@ -106,13 +106,13 @@
 		<div class="views"><span class="dim count">{shown.length} shown</span></div>
 		{#each sections as s (s.c?.id ?? 'all')}
 			<section>
-				{#if s.c}<h2>{s.c.name}</h2>{/if}
+				{#if s.c}<h2>{s.c.name} <span class="dim">{s.items.length}{s.items.length < matched.filter((r) => r.cluster === s.c.id).length ? '+' : ''}</span></h2>{/if}
 				<div class="cards">
 					{#each s.items as r (r.id)}
 						<article>
 							<button class="card" onclick={() => (openId = r.id)} aria-label="details for {r.name}">
-								<span class="name">{r.name}</span>
-								<span class="meta">{host(r.url)}{#if r.stars !== undefined} · ★ {formatStars(r.stars)}{/if}</span>
+								<span class="top"><span class="name">{r.name}</span>{#if r.stars !== undefined}<span class="stars">★ {formatStars(r.stars)}</span>{/if}</span>
+								<span class="meta">{host(r.url)}</span>
 								<span class="blurb">{r.oneLiner}</span>
 								<span class="meta">{bits(r).join(' · ')}</span>
 								{#if adminState.active}
@@ -196,6 +196,8 @@
 		display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; flex: 1; text-align: left;
 		text-transform: none; overflow-wrap: anywhere; padding: 0.7rem 0.75rem;
 	}
+	.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; width: 100%; }
+	.stars { font-family: var(--font-ui); font-size: 0.62rem; letter-spacing: 0.04em; white-space: nowrap; border: 1px solid var(--glass-border); border-radius: 2px; padding: 0.05rem 0.35rem; }
 	.name { font-weight: 500; font-size: 0.85rem; line-height: 1.3; letter-spacing: 0; }
 	.meta { font-family: var(--font-ui); font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.55; }
 	.blurb {
