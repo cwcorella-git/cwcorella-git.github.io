@@ -49,6 +49,20 @@ export function selectPublic(entries) {
 		if (why) refused.push({ id: e.id, why });
 		else items.push(project(e));
 	}
-	items.sort((a, b) => a.cluster.localeCompare(b.cluster) || a.name.localeCompare(b.name));
+	items.sort(byPlace);
 	return { items, refused };
+}
+
+const byPlace = (a, b) => a.cluster.localeCompare(b.cluster) || a.name.localeCompare(b.name);
+const bare = (url) => url.replace(/\/+$/, '');
+
+/**
+ * Adds back the items written straight into resources.json: those the catalogue knows by neither id nor url.
+ * A catalogued item follows its catalogue entry, so unmarking it still removes it.
+ */
+export function keepHandAdded(items, existing, entries) {
+	const ids = new Set(entries.map((e) => e.id));
+	const urls = new Set(entries.map((e) => bare(String(e.url))));
+	const kept = existing.filter((i) => !ids.has(i.id) && !urls.has(bare(i.url)));
+	return { items: [...items, ...kept].sort(byPlace), kept };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { selectPublic, leakReason, project } from '../../scripts/lib/public-links.mjs';
+import { selectPublic, leakReason, project, keepHandAdded } from '../../scripts/lib/public-links.mjs';
 
 const base = { id: 'a', name: 'A', url: 'https://example.com/', cluster: 'dev-misc', kind: 'project',
 	one_liner: 'x', what_it_is: 'SECRET NOTES', held: ['/data/x'], source_line: 5, confidence: 'verified', tags: ['t'] };
@@ -42,5 +42,13 @@ describe('selectPublic', () => {
 		expect(out.find((i) => i.id === 'a')).toMatchObject({ stars: 120, starsAt: '2026-12-19' });
 		expect(out.find((i) => i.id === 'b')).not.toHaveProperty('stars');
 		expect(out.find((i) => i.id === 'c')).not.toHaveProperty('stars');
+	});
+});
+
+describe('keepHandAdded', () => {
+	const item = (id: string, url: string) => ({ id, name: id, url, cluster: 'dev-misc' });
+	it('keeps only items the catalogue knows by neither id nor url', () => {
+		const existing = [item('hand', 'https://h.com/'), item('a', 'https://old.com/'), item('z', 'https://example.com')];
+		expect(keepHandAdded([], existing, [base]).kept.map((i) => i.id)).toEqual(['hand']);
 	});
 });

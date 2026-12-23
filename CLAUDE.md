@@ -96,7 +96,7 @@ npm test          # vitest
 
 **Books data**: `src/lib/books.json` — 902 books, `BookLink[]` schema: `[{ name, url }]`.
 
-**Resources** (`/resources`, public): `src/lib/resources.json`, baked from the workstation-only saved-links catalogue (`~/Projects/apps/saved-links`). Only entries with `public: true` (mark with `mark_public.py` there) are exported by `node scripts/export-public-links.mjs --confirm`; the exporter refuses private/credential/personal/secret-query entries and exits non-zero. Never hand-edit the JSON. Spec: `docs/superpowers/specs/2026-11-25-vg-auth-bridge-and-public-links.md`.
+**Resources** (`/resources`, public): `src/lib/resources.json`, new links are added to that file by hand (operator, 2026-12-19; the exporter keeps them). Older entries are baked from the workstation-only saved-links catalogue (`~/Projects/apps/saved-links`). Only entries with `public: true` (mark with `mark_public.py` there) are exported by `node scripts/export-public-links.mjs --confirm`; the exporter refuses private/credential/personal/secret-query entries and exits non-zero. Edit catalogued entries in saved-links, not in the JSON. Spec: `docs/superpowers/specs/2026-11-25-vg-auth-bridge-and-public-links.md`.
 
 **Docs**: `static/docs/public/*.md` (plaintext), `static/docs/private/*.enc` (AES-256-GCM JSON).
 
