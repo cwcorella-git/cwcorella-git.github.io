@@ -95,6 +95,7 @@ export function selectAssets(records, groups, { allow = new Set(), shots = new S
 
 	for (const r of records) {
 		const { id } = r;
+		if (r.unlisted) continue; // operator: decompilers and decomps are our own reference
 		const url = safeUrl(r.url);
 		index.push({
 			id,
