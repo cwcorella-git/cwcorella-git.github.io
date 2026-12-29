@@ -48,3 +48,39 @@ No row is queued; rows 5 and 6 wait for the operator. Tree on `main`, last code 
 running in the background. Push from the workstation with
 `git -c credential.helper='!gh auth git-credential' push https://github.com/cwcorella-git/cwcorella-git.github.io.git main:main`
 (the SSH deploy key is refused).
+
+---
+
+Later the same day, after the hand-off above (which this continues).
+
+| # | item | state |
+|---|---|---|
+| 7 | Selection tags would not save from the keyboard; save on entry | **done, pushed** — `ce87bed` |
+| 8 | List the file's dates; `undated` mark that ignores them | **done, pushed** — `0adbadd` |
+
+## 5. There was no save step to find
+
+"I can add tags but I can't save the additions": Enter did nothing in the tag box, a tapped suggestion only
+filled the box, and a successful add cleared the selection. Tags now save on Enter, comma, a tapped
+suggestion or `done`; the selection stays; its tags come off with a tap. Undo now only touches the items a
+change actually altered.
+
+## 6. A copy's dates are wrong, so the mark ignores all of them
+
+The viewer showed one resolved date. It now lists camera, file name, file modified and added. Neutralizing
+is the ordinary tag `undated` (key `d`), so it needed no library-api change or deploy, works on a selection
+and undoes with `z`. It overrides a hand-typed date too: remove the tag before dating by hand. The
+`scripts/photos` CLI resolves dates through `lib.mjs` and does not know the tag.
+
+## Open (rows 7–8)
+
+- **Never verified:** real library, real phone, live deploy. Chromium against a mocked service only;
+  614 tests pass, `npm run check` unchanged (3 errors, 1 warning).
+- Not tried: "update sealed index" on a sealed photo marked `undated`.
+- Marking the open image `undated` moves it to the end of the list and does not advance to the next one.
+
+## Resume here
+
+No row is queued; rows 5 and 6 wait for the operator. If a mismatched copy still shows a wrong date, ask
+which listed date is wrong. Tree on `main`, last code commit `0adbadd`, nothing running in the background.
+Push over HTTPS with the command in the earlier "Resume here".
