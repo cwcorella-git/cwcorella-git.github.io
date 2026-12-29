@@ -235,8 +235,57 @@
 			else toast.success(`${mode === 'add' ? '+' : '−'} ${tag} · ${ids.length} ${ids.length === 1 ? coll.one : coll.many}${undoing ? ' (undone)' : ' · z to undo'}`);
 		});
 	}
+	// ── the keyboard cursor over the grid is simply the focused thumbnail ──
+	const cells = () => [...document.querySelectorAll<HTMLButtonElement>('.grid .cell:not(:disabled)')];
+	const cursor = () => (document.activeElement instanceof HTMLElement && document.activeElement.matches('.grid .cell') ? (document.activeElement as HTMLButtonElement) : null);
+	const focusCell = (el: HTMLElement) => { el.focus(); el.scrollIntoView({ block: 'nearest' }); };
+	/** The neighbour in an arrow's direction. Rows are read off the screen, so month breaks and widths do not matter. */
+	function neighbour(from: HTMLButtonElement, key: string): HTMLButtonElement | undefined {
+		const list = cells(), at = list.indexOf(from);
+		if (key === 'ArrowLeft') return list[at - 1];
+		if (key === 'ArrowRight') return list[at + 1];
+		const d = key === 'ArrowDown' ? 1 : -1;
+		const here = from.getBoundingClientRect();
+		let row: number | null = null, best: HTMLButtonElement | undefined, dist = Infinity;
+		for (let i = at + d; i >= 0 && i < list.length; i += d) {
+			const r = list[i].getBoundingClientRect();
+			if (Math.abs(r.top - here.top) < 4) continue; // still on this row
+			if (row === null) row = r.top;
+			else if (Math.abs(r.top - row) >= 4) break;
+			if (Math.abs(r.left - here.left) < dist) { dist = Math.abs(r.left - here.left); best = list[i]; }
+		}
+		return best;
+	}
+	function moveCursor(ev: KeyboardEvent) {
+		const from = cursor();
+		if (!from) {
+			// up and down keep scrolling the page until there is a cursor; left or right puts one on screen
+			if ((ev.target instanceof Element && ev.target.closest('button, a, [role="dialog"]')) || (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight')) return;
+			const first = cells().find((c) => c.getBoundingClientRect().top >= 0);
+			if (first) { ev.preventDefault(); focusCell(first); }
+			return;
+		}
+		ev.preventDefault();
+		const to = neighbour(from, ev.key);
+		if (!to) return;
+		focusCell(to);
+		if (ev.shiftKey) {
+			if (!selected.length) { anchor = ''; toggleSelect(from.dataset.id!, false); }
+			toggleSelect(to.dataset.id!, true);
+		}
+	}
+	// closing the viewer leaves the cursor on the item last looked at
+	let viewed: string | null = null;
+	$effect(() => {
+		if (openId) { viewed = openId; return; }
+		const id = viewed;
+		viewed = null;
+		if (id) tick().then(() => { const el = cells().find((c) => c.dataset.id === id); if (el) focusCell(el); });
+	});
+
 	function mark(tag: string) {
-		const ids = openId ? [openId] : selected;
+		const at = !openId && !selected.length ? cursor() : null;
+		const ids = openId ? [openId] : at ? [at.dataset.id!] : selected;
 		if (!ids.length) return;
 		const items = all.filter((e) => ids.includes(e.id));
 		if (items.some((e) => e.source !== 'container')) { toast.error('the sealed capsule is read-only'); return; }
@@ -245,6 +294,11 @@
 		if (openId && mode === 'add' && hidden.includes(tag) && !filter.include.includes(tag)) {
 			const at = flat.findIndex((e) => e.id === openId);
 			openId = (flat[at + 1] ?? flat[at - 1])?.id ?? null;
+		}
+		// the cursor steps off a thumbnail that is about to be hidden
+		if (at && mode === 'add' && hidden.includes(tag) && !filter.include.includes(tag)) {
+			const next = neighbour(at, 'ArrowRight') ?? neighbour(at, 'ArrowLeft');
+			if (next) focusCell(next);
 		}
 		write(ids, tag, mode);
 	}
@@ -264,7 +318,14 @@
 			else if (key === 'z') { ev.preventDefault(); undoMark(); }
 			return;
 		}
-		if (ev.altKey || ev.repeat) return;
+		if (ev.altKey) return;
+		if (!openId && ev.key.startsWith('Arrow')) { moveCursor(ev); return; }
+		if (ev.repeat) return;
+		if (ev.key === ' ' && !openId) {
+			const at = cursor();
+			if (at) { ev.preventDefault(); toggleSelect(at.dataset.id!, ev.shiftKey); }
+			return;
+		}
 		if (ev.key === 'Escape') { if (!openId && selecting) endSelecting(); return; }
 		if (key === 'z') { undoMark(); return; }
 		const m = marks.find((x) => x.key === key);
@@ -481,7 +542,7 @@
 								{:else}
 								<div class="grid">
 									{#each m.items as e (e.id)}
-										<button class="cell" class:picked={selecting && selectedSet.has(e.id)} disabled={selecting && e.source !== 'container'}
+										<button class="cell" data-id={e.id} class:picked={selecting && selectedSet.has(e.id)} disabled={selecting && e.source !== 'container'}
 											aria-pressed={selecting ? selectedSet.has(e.id) : undefined} aria-label={title(e) + ', ' + describeDate(e)}
 											onclick={(ev) => onItemClick(ev, e.id)}
 											onpointerdown={(ev) => pressStart(ev, e.id)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd}
@@ -503,7 +564,7 @@
 				{#if selecting}
 					<div class="bulk" data-glass aria-label="tag selected" style:bottom={coll.kind === 'audio' && player.current ? '7.5rem' : null}>
 						<div class="row">
-							<span class="label">{selected.length} selected <span class="hint">ctrl-click or hold to pick · shift-click for a range · ctrl+A all · esc done</span></span>
+							<span class="label">{selected.length} selected <span class="hint">ctrl-click, space or hold to pick · shift-click or shift+arrows for a range · ctrl+A all · esc done</span></span>
 							<button class="btn" onclick={() => (picked = selectable)} disabled={bulkBusy}>all {selectable.length} shown</button>
 							<button class="btn" onclick={() => (picked = [])} disabled={bulkBusy || !selected.length}>none</button>
 						</div>
@@ -638,6 +699,7 @@
 	.vid { position: absolute; left: 4px; bottom: 4px; padding: 0.05rem 0.3rem; border-radius: 2px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 0.62rem; }
 	.cell { position: relative; padding: 0; border: 0; background: none; cursor: pointer; display: block; }
 	.cell:disabled { opacity: 0.35; cursor: default; }
+	.cell:focus-visible { outline: 3px dashed var(--clr-text); outline-offset: 1px; }
 	.cell.picked { outline: 3px solid var(--clr-text); outline-offset: -3px; }
 	.cell.picked::after { content: '✓'; position: absolute; left: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px #000; }
 	.bulk { position: sticky; bottom: 0.5rem; max-height: 50vh; overflow-y: auto; z-index: 4; border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.7rem; margin-bottom: 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); display: flex; flex-direction: column; gap: 0.5rem; }
