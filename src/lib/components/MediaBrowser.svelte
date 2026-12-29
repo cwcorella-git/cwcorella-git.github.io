@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { cleanTags } from '$lib/photos/lib.mjs';
 	import { markKeys, markMode } from '$lib/photos/markLogic';
 	import { goto } from '$app/navigation';
 	import { tick, untrack } from 'svelte';
@@ -18,7 +19,7 @@
 	import { stamp } from '$lib/music/queueLogic';
 	import {
 		emptyFilter, filterEntries, groupTimeline, countBy, nextTagState, isFiltering, limitGroups, photosThrough, listTracks, isPlaylist, type TrackSort, type TrackGroup,
-		suggestTags, suggestEditTags, completeEditTag, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState, type PhotoEntry
+		suggestTags, suggestEditTags, pickTag, dropTag, describeDate, yearOf, isHidden, stillHidden, filterTagCounts, type Filter, type TagState, type PhotoEntry
 	} from '$lib/photos/photosLogic';
 
 	// One page for every collection (photos, memes): the route says which. Nothing below may name a collection.
@@ -165,7 +166,7 @@
 	const selectedSet = $derived(new Set(selected));
 	const sealedSelected = $derived(all.filter((e) => e.ar && selectedSet.has(e.id)).length);
 
-	function endSelecting() { selecting = false; picked = []; anchor = ''; bulkTags = ''; }
+	function endSelecting() { addTags(); selecting = false; picked = []; anchor = ''; bulkTags = ''; }
 	function toggleSelect(id: string, range: boolean) {
 		selecting = true;
 		const a = selectable.indexOf(anchor), b = selectable.indexOf(id);
@@ -174,16 +175,19 @@
 		else picked = selectedSet.has(id) ? selected.filter((x) => x !== id) : [...selected, id];
 		anchor = id;
 	}
-	async function applyTags(mode: 'add' | 'remove') {
-		const list = bulkTags.split(',').map((t) => t.trim()).filter(Boolean);
-		if (!list.length || !selected.length || bulkBusy) return;
-		bulkBusy = true;
-		const r = await photoState.retag(selected, mode === 'add' ? list : [], mode === 'remove' ? list : []);
-		bulkBusy = false;
-		picked = r.failed; // what failed stays selected, ready to retry
-		if (r.failed.length) toast.error(`${r.changed} updated, ${r.failed.length} failed: ${r.error}`);
-		else { toast.success(`${r.changed} updated`); bulkTags = ''; }
+	// tags save as they are entered (Enter, a comma, a tapped tag, leaving the selection): there is no save step
+	function addTags(value = bulkTags) {
+		const list = cleanTags(value.split(','));
+		if (!list.length || !selected.length) return;
+		bulkTags = '';
+		for (const t of list) write(selected, t, 'add');
 	}
+	/** What the selection is tagged with, most common first: each comes off with one tap. */
+	const selectedTags = $derived.by(() => {
+		const n = new Map<string, number>();
+		for (const e of all) if (selectedSet.has(e.id)) for (const t of e.tags) n.set(t, (n.get(t) ?? 0) + 1);
+		return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+	});
 	/** Mark the selection a playlist (`mix`), a single, or back to automatic (by length). Exactly one mark at a time. */
 	async function markKind(kind: 'mix' | 'single' | null) {
 		if (!selected.length || bulkBusy) return;
@@ -222,17 +226,23 @@
 	// ── one-key marks: the open item, or else the selection ──
 	const marks = $derived(markKeys(coll.hiddenByDefault));
 	let editingOpen = $state(false);
+	let pending = $state(0);
 	let lastMark: { ids: string[]; tag: string; mode: 'add' | 'remove' } | null = null;
 	// one write at a time: each builds on the record the previous one saved
 	let writes: Promise<unknown> = Promise.resolve();
 
 	function write(ids: string[], tag: string, mode: 'add' | 'remove', undoing = false) {
+		pending++;
 		writes = writes.then(async () => {
+			// only the items this changes (read once earlier writes have landed), so undo restores what was there
+			ids = all.filter((e) => ids.includes(e.id) && e.tags.includes(tag) === (mode === 'remove')).map((e) => e.id);
+			if (!ids.length) { pending--; return; }
 			const r = await photoState.retag(ids, mode === 'add' ? [tag] : [], mode === 'remove' ? [tag] : []);
 			const done = ids.filter((id) => !r.failed.includes(id));
 			if (!undoing) lastMark = { ids: done, tag, mode };
 			if (r.failed.length) toast.error(`${r.changed} updated, ${r.failed.length} failed: ${r.error}`);
 			else toast.success(`${mode === 'add' ? '+' : '−'} ${tag} · ${ids.length} ${ids.length === 1 ? coll.one : coll.many}${undoing ? ' (undone)' : ' · z to undo'}`);
+			pending--;
 		});
 	}
 	// ── the keyboard cursor over the grid is simply the focused thumbnail ──
@@ -569,10 +579,9 @@
 							<button class="btn" onclick={() => (picked = [])} disabled={bulkBusy || !selected.length}>none</button>
 						</div>
 						<div class="row">
-							<input class="search tagin" bind:value={bulkTags} placeholder="tags, comma separated" aria-label="tags to add or remove" autocomplete="off" />
-							<button class="btn" onclick={() => applyTags('add')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>add</button>
-							<button class="btn" onclick={() => applyTags('remove')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>remove</button>
-							{#if bulkBusy}<span class="dim">saving…</span>{/if}
+							<input class="search tagin" bind:value={bulkTags} oninput={() => bulkTags.endsWith(',') && addTags()} onkeydown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addTags(); } }} enterkeyhint="done" placeholder="add a tag, then enter" aria-label="tag to add" autocomplete="off" />
+							<button class="btn" onclick={() => addTags()} disabled={!selected.length || !bulkTags.trim()}>add</button>
+							{#if bulkBusy || pending}<span class="dim">saving…</span>{/if}
 						</div>
 						{#if marks.length}
 							<div class="row">
@@ -590,9 +599,15 @@
 								<button class="btn" onclick={() => markKind(null)} disabled={bulkBusy || !selected.length}>auto</button>
 							</div>
 						{/if}
+						{#if selectedTags.length}
+							<div class="chips" aria-label="tags on the selection">
+								<span class="label">on these <span class="hint">tap to remove</span></span>
+								{#each selectedTags as [t, n] (t)}<button class="chip" onclick={() => write(selected, t, 'remove')}>{t}{n < selected.length ? ` ${n}/${selected.length}` : ''} ×</button>{/each}
+							</div>
+						{/if}
 						{#if bulkHints.length}
 							<div class="chips">
-								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => (bulkTags = completeEditTag(bulkTags, t))}>{t}</button>{/each}
+								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => addTags(t)} disabled={!selected.length}>+ {t}</button>{/each}
 							</div>
 						{/if}
 						{#if sealedSelected}<p class="dim">{sealedSelected} already sealed: after tagging, use “update sealed index”.</p>{/if}
