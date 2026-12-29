@@ -34,13 +34,16 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 	const u = r.user ?? {};
 	const x = r.exif ?? {};
 	const exifRaw = x.DateTimeOriginal ?? x.CreateDate ?? null;
-	const d = resolveDate({
-		manual: (u.manualDate as never) ?? null,
-		exifTaken: parseExifDate(exifRaw, x.OffsetTimeOriginal ?? x.OffsetTime, x.SubSecTimeOriginal),
-		exifRaw,
-		fileName: dateFromFilename(r.name),
-		mtimeMs: r.mtimeMs
-	});
+	// `undated` says the file's dates are wrong for this picture (a later copy): ignore them all, keep the file as it is
+	const d = u.tags?.includes(UNDATED_TAG)
+		? { taken: null, precision: null, dateSource: 'unknown' as const }
+		: resolveDate({
+			manual: (u.manualDate as never) ?? null,
+			exifTaken: parseExifDate(exifRaw, x.OffsetTimeOriginal ?? x.OffsetTime, x.SubSecTimeOriginal),
+			exifRaw,
+			fileName: dateFromFilename(r.name),
+			mtimeMs: r.mtimeMs
+		});
 	const lat = num(x.GPSLatitude), lon = num(x.GPSLongitude);
 	const camera = x.Make || x.Model || x.LensModel
 		? { make: str(x.Make) || null, model: str(x.Model) || null, lens: str(x.LensModel) || null } : null;
@@ -67,6 +70,24 @@ export function containerToEntry(r: RawPhoto): PhotoEntry {
 		added: r.added.slice(0, 10),
 		source: 'container'
 	};
+}
+
+export const UNDATED_TAG = 'undated';
+
+/** Every date a file carries, whichever one is in use. */
+export function dateFacts(r: RawPhoto): { label: string; value: string }[] {
+	const x = r.exif ?? {};
+	const out: { label: string; value: string }[] = [];
+	const add = (label: string, value: string | null | undefined) => { if (value) out.push({ label, value }); };
+	const stamp = (s: string) => s.slice(0, 16).replace('T', ' ');
+	const exif = x.DateTimeOriginal ?? x.CreateDate;
+	const parsed = parseExifDate(exif, x.OffsetTimeOriginal ?? x.OffsetTime, x.SubSecTimeOriginal);
+	add('camera', parsed ? stamp(parsed) : typeof exif === 'string' ? `${exif} (not a usable date)` : null);
+	const named = dateFromFilename(r.name);
+	add('file name', named ? stamp(named.taken) : null);
+	add('file modified', r.mtimeMs ? stamp(new Date(r.mtimeMs).toISOString()) + ' UTC' : null);
+	add('added here', r.added.slice(0, 10));
+	return out;
 }
 
 // ── drops ──

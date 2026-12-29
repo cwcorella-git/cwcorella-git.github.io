@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { UNDATED_TAG } from '$lib/photos/containerLogic';
 	import { cleanTags } from '$lib/photos/lib.mjs';
 	import { markKeys, markMode } from '$lib/photos/markLogic';
 	import { goto } from '$app/navigation';
@@ -224,7 +225,7 @@
 	const pressEnd = () => clearTimeout(pressTimer);
 
 	// ── one-key marks: the open item, or else the selection ──
-	const marks = $derived(markKeys(coll.hiddenByDefault));
+	const marks = $derived([...markKeys(coll.hiddenByDefault), ...(coll.kind === 'image' ? [{ key: 'd', tag: UNDATED_TAG }] : [])]);
 	let editingOpen = $state(false);
 	let pending = $state(0);
 	let lastMark: { ids: string[]; tag: string; mode: 'add' | 'remove' } | null = null;

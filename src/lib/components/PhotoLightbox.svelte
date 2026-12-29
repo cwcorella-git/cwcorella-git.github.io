@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { dateFacts, UNDATED_TAG } from '$lib/photos/containerLogic';
 	import { onDestroy } from 'svelte';
 	import { toast } from '$lib/admin/toast.svelte';
 	import type { PhotoState } from '$lib/photos/photoState.svelte';
@@ -217,6 +218,9 @@
 					<label>album <input bind:value={form.album} /></label>
 					<label>place <input bind:value={form.place} /></label>
 					<label>date <span class="hint">1998 · 1998-07 · 1998-07-04 · empty = use the camera/file date</span> <input bind:value={form.date} placeholder="1998-07" /></label>
+					{#if photoState.raw(current.id)}
+						<p class="hint">in the file: {dateFacts(photoState.raw(current.id)!).map((f) => `${f.label} ${f.value}`).join(' · ')}. The <code>{UNDATED_TAG}</code> tag overrides all of these and the date above.</p>
+					{/if}
 					<label>by <span class="hint">who took it, if not you</span> <input bind:value={form.author} /></label>
 					<label>source link <input bind:value={form.sourceUrl} placeholder="https://" /></label>
 					<label class="check"><input type="checkbox" bind:checked={form.favorite} /> favourite</label>
@@ -227,7 +231,12 @@
 					</div>
 				{:else}
 					<h2>{title(current)}</h2>
-					<p class="when">{describeDate(current)} <span class="src">{SOURCE_LABEL[current.dateSource]}{current.precision && current.precision !== 'exact' ? ` · ${current.precision} precision` : ''}</span></p>
+					<p class="when">{describeDate(current)} <span class="src">{current.tags.includes(UNDATED_TAG) ? 'file dates ignored' : SOURCE_LABEL[current.dateSource]}{current.precision && current.precision !== 'exact' ? ` · ${current.precision} precision` : ''}</span></p>
+					{#if photoState.raw(current.id)}
+						<dl class="dates" aria-label="dates in the file">
+							{#each dateFacts(photoState.raw(current.id)!) as f (f.label)}<dt>{f.label}</dt><dd>{f.value}</dd>{/each}
+						</dl>
+					{/if}
 					{#if current.caption && current.title}<p class="caption">{current.caption}</p>{/if}
 					{#if current.note}<p class="note">{current.note}</p>{/if}
 					{#if current.place}<p class="kv"><b>place</b> {current.place}</p>{/if}
@@ -299,6 +308,8 @@
 {/if}
 
 <style>
+	.dates { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.7rem; margin: 0 0 0.8rem; font-size: 0.85em; opacity: 0.7; }
+	.dates dd { margin: 0; }
 	.lb { position: fixed; inset: 0; z-index: 500; background: rgba(8, 8, 10, 0.985); color: #eee; display: flex; flex-direction: column; font-family: var(--font-ui); }
 	.lb-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; }
 	.lb-sp { flex: 1; }

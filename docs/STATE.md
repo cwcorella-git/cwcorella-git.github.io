@@ -116,6 +116,7 @@ static/.nojekyll                     — prevents GitHub Pages from running Jeky
 
 **Marking and selection (2026-12-29)**: image collections select by Ctrl/Cmd-click, Shift-click, Ctrl+A or touch long-press; the bulk bar sits at the bottom so starting a selection does not move the grid. A letter key toggles a hiding tag (first letter of each in `hiddenByDefault`, `markLogic.ts`) on the open item or the selection; marking the open item out of view advances to the next; `z` / Ctrl+Z undoes the last mark. Arrows move a cursor over the grid (the focused thumbnail): letters mark it, Space selects, Shift+arrows extend, Enter opens. Checked in Chromium against a mocked service, not on a real phone.
 Selection tags save on entry (Enter, comma, tapped suggestion, or `done`); tags on the selection come off by tapping them. The selection stays put after adding.
+The viewer lists every date in the file (camera, file name, modified, added). The `undated` tag (key `d`) makes the page ignore all of them, for later copies with misleading dates; the file is untouched and removing the tag restores them.
 
 **Music (2026-12-01)**: `/music` is the third collection (`kind: 'audio'`): rows instead of thumbs, a docked player bar (`MusicBar`, `src/lib/music/`), signed-URL streaming from library-api's `/music` container (`LIBRARY_MUSIC`). Never played in a browser; no cover art, no capsule or Arweave for audio. Spec: `docs/superpowers/specs/2026-12-01-music-player.md`.
 
