@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { markKeys, markMode } from '$lib/photos/markLogic';
 	import { goto } from '$app/navigation';
 	import { tick, untrack } from 'svelte';
 	import { adminState } from '$lib/admin/state.svelte';
@@ -166,6 +167,7 @@
 
 	function endSelecting() { selecting = false; picked = []; anchor = ''; bulkTags = ''; }
 	function toggleSelect(id: string, range: boolean) {
+		selecting = true;
 		const a = selectable.indexOf(anchor), b = selectable.indexOf(id);
 		if (b < 0) return;
 		if (range && a >= 0) picked = [...new Set([...selected, ...selectable.slice(Math.min(a, b), Math.max(a, b) + 1)])];
@@ -195,6 +197,80 @@
 	}
 	const bulkHints = $derived(selecting ? suggestEditTags(bulkTags, [...allTags, ...coll.hiddenByDefault.filter((t) => !allTags.some(([x]) => x === t)).map((t): [string, number] => [t, 0])]) : []);
 
+	/** A click on a thumb or row. Ctrl/Cmd or Shift starts a selection without pressing "select" first. */
+	function onItemClick(ev: MouseEvent, id: string) {
+		if (longPressed) { longPressed = false; return; } // the click that follows a long press
+		if (selecting || ev.ctrlKey || ev.metaKey || ev.shiftKey) toggleSelect(id, ev.shiftKey);
+		else openId = id;
+	}
+	// A touch screen has no Ctrl: holding an item starts the selection.
+	let pressTimer: ReturnType<typeof setTimeout> | undefined;
+	let longPressed = false;
+	let pressAt = { x: 0, y: 0 };
+	function pressStart(ev: PointerEvent, id: string) {
+		longPressed = false;
+		clearTimeout(pressTimer);
+		if (ev.pointerType !== 'touch') return;
+		pressAt = { x: ev.clientX, y: ev.clientY };
+		pressTimer = setTimeout(() => { longPressed = true; toggleSelect(id, false); }, 450);
+	}
+	function pressMove(ev: PointerEvent) {
+		if (Math.hypot(ev.clientX - pressAt.x, ev.clientY - pressAt.y) > 10) clearTimeout(pressTimer);
+	}
+	const pressEnd = () => clearTimeout(pressTimer);
+
+	// ── one-key marks: the open item, or else the selection ──
+	const marks = $derived(markKeys(coll.hiddenByDefault));
+	let editingOpen = $state(false);
+	let lastMark: { ids: string[]; tag: string; mode: 'add' | 'remove' } | null = null;
+	// one write at a time: each builds on the record the previous one saved
+	let writes: Promise<unknown> = Promise.resolve();
+
+	function write(ids: string[], tag: string, mode: 'add' | 'remove', undoing = false) {
+		writes = writes.then(async () => {
+			const r = await photoState.retag(ids, mode === 'add' ? [tag] : [], mode === 'remove' ? [tag] : []);
+			const done = ids.filter((id) => !r.failed.includes(id));
+			if (!undoing) lastMark = { ids: done, tag, mode };
+			if (r.failed.length) toast.error(`${r.changed} updated, ${r.failed.length} failed: ${r.error}`);
+			else toast.success(`${mode === 'add' ? '+' : '−'} ${tag} · ${ids.length} ${ids.length === 1 ? coll.one : coll.many}${undoing ? ' (undone)' : ' · z to undo'}`);
+		});
+	}
+	function mark(tag: string) {
+		const ids = openId ? [openId] : selected;
+		if (!ids.length) return;
+		const items = all.filter((e) => ids.includes(e.id));
+		if (items.some((e) => e.source !== 'container')) { toast.error('the sealed capsule is read-only'); return; }
+		const mode = markMode(items.map((e) => e.tags), tag);
+		// marking the open item out of sight moves on to its neighbour, so a run can be sorted by key alone
+		if (openId && mode === 'add' && hidden.includes(tag) && !filter.include.includes(tag)) {
+			const at = flat.findIndex((e) => e.id === openId);
+			openId = (flat[at + 1] ?? flat[at - 1])?.id ?? null;
+		}
+		write(ids, tag, mode);
+	}
+	function undoMark() {
+		const m = lastMark;
+		if (!m?.ids.length) return;
+		lastMark = null;
+		write(m.ids, m.tag, m.mode === 'add' ? 'remove' : 'add', true);
+	}
+	function onKey(ev: KeyboardEvent) {
+		if (!adminState.active || coll.kind !== 'image' || ev.defaultPrevented || editingOpen) return;
+		const t = ev.target;
+		if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+		const key = ev.key.toLowerCase();
+		if (ev.ctrlKey || ev.metaKey) {
+			if (key === 'a' && !openId && selectable.length) { ev.preventDefault(); selecting = true; picked = selectable; }
+			else if (key === 'z') { ev.preventDefault(); undoMark(); }
+			return;
+		}
+		if (ev.altKey || ev.repeat) return;
+		if (ev.key === 'Escape') { if (!openId && selecting) endSelecting(); return; }
+		if (key === 'z') { undoMark(); return; }
+		const m = marks.find((x) => x.key === key);
+		if (m) { ev.preventDefault(); mark(m.tag); }
+	}
+
 	let resyncing = $state(false);
 	async function updateSealed() {
 		resyncing = true;
@@ -213,6 +289,8 @@
 	const empty = $derived(loaded && all.length === 0);
 	const uploadBlocked = $derived(photoState.loading ? 'loading…' : photoState.containerOk ? '' : photoState.containerError);
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 {#if adminState.active}
 	<div class="page">
@@ -292,36 +370,6 @@
 						{photoState.staleSealed.length} sealed {photoState.staleSealed.length === 1 ? coll.one + ' has' : coll.many + ' have'} edits the sealed index doesn't.
 						<button class="btn" onclick={updateSealed} disabled={resyncing}>{resyncing ? 'updating…' : 'update sealed index'}</button>
 					</p>
-				{/if}
-
-				{#if selecting}
-					<div class="bulk" data-glass aria-label="tag selected">
-						<div class="row">
-							<span class="label">{selected.length} selected <span class="hint">shift-click for a range</span></span>
-							<button class="btn" onclick={() => (picked = selectable)} disabled={bulkBusy}>all {selectable.length} shown</button>
-							<button class="btn" onclick={() => (picked = [])} disabled={bulkBusy || !selected.length}>none</button>
-						</div>
-						<div class="row">
-							<input class="search tagin" bind:value={bulkTags} placeholder="tags, comma separated" aria-label="tags to add or remove" autocomplete="off" />
-							<button class="btn" onclick={() => applyTags('add')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>add</button>
-							<button class="btn" onclick={() => applyTags('remove')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>remove</button>
-							{#if bulkBusy}<span class="dim">saving…</span>{/if}
-						</div>
-						{#if coll.kind === 'audio'}
-							<div class="row">
-								<span class="label">mark as</span>
-								<button class="btn" onclick={() => markKind('mix')} disabled={bulkBusy || !selected.length}>playlist</button>
-								<button class="btn" onclick={() => markKind('single')} disabled={bulkBusy || !selected.length}>single</button>
-								<button class="btn" onclick={() => markKind(null)} disabled={bulkBusy || !selected.length}>auto</button>
-							</div>
-						{/if}
-						{#if bulkHints.length}
-							<div class="chips">
-								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => (bulkTags = completeEditTag(bulkTags, t))}>{t}</button>{/each}
-							</div>
-						{/if}
-						{#if sealedSelected}<p class="dim">{sealedSelected} already sealed: after tagging, use “update sealed index”.</p>{/if}
-					</div>
 				{/if}
 
 				{#if activeTags.length}
@@ -435,7 +483,9 @@
 									{#each m.items as e (e.id)}
 										<button class="cell" class:picked={selecting && selectedSet.has(e.id)} disabled={selecting && e.source !== 'container'}
 											aria-pressed={selecting ? selectedSet.has(e.id) : undefined} aria-label={title(e) + ', ' + describeDate(e)}
-											onclick={(ev) => (selecting ? toggleSelect(e.id, ev.shiftKey) : (openId = e.id))}>
+											onclick={(ev) => onItemClick(ev, e.id)}
+											onpointerdown={(ev) => pressStart(ev, e.id)} onpointermove={pressMove} onpointerup={pressEnd} onpointercancel={pressEnd}
+											oncontextmenu={(ev) => { if (longPressed) ev.preventDefault(); }}>
 											<PhotoThumb {photoState} id={e.id} source={e.source ?? 'capsule'} alt={title(e)} />
 											{#if isVideoName(e.orig.name)}<span class="vid" aria-hidden="true">▶{e.durationSec ? ' ' + stamp(e.durationSec) : ''}</span>{/if}
 											{#if e.favorite}<span class="fav" aria-hidden="true">★</span>{/if}
@@ -450,12 +500,50 @@
 					{#if hasMore}<div class="more" bind:this={sentinel}>loading more…</div>{/if}
 				{/if}
 
+				{#if selecting}
+					<div class="bulk" data-glass aria-label="tag selected" style:bottom={coll.kind === 'audio' && player.current ? '7.5rem' : null}>
+						<div class="row">
+							<span class="label">{selected.length} selected <span class="hint">ctrl-click or hold to pick · shift-click for a range · ctrl+A all · esc done</span></span>
+							<button class="btn" onclick={() => (picked = selectable)} disabled={bulkBusy}>all {selectable.length} shown</button>
+							<button class="btn" onclick={() => (picked = [])} disabled={bulkBusy || !selected.length}>none</button>
+						</div>
+						<div class="row">
+							<input class="search tagin" bind:value={bulkTags} placeholder="tags, comma separated" aria-label="tags to add or remove" autocomplete="off" />
+							<button class="btn" onclick={() => applyTags('add')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>add</button>
+							<button class="btn" onclick={() => applyTags('remove')} disabled={bulkBusy || !selected.length || !bulkTags.trim()}>remove</button>
+							{#if bulkBusy}<span class="dim">saving…</span>{/if}
+						</div>
+						{#if marks.length}
+							<div class="row">
+								<span class="label">mark <span class="hint">press the letter</span></span>
+								{#each marks as m (m.tag)}
+									<button class="btn" onclick={() => mark(m.tag)} disabled={!selected.length}><kbd>{m.key}</kbd> {m.tag}</button>
+								{/each}
+							</div>
+						{/if}
+						{#if coll.kind === 'audio'}
+							<div class="row">
+								<span class="label">mark as</span>
+								<button class="btn" onclick={() => markKind('mix')} disabled={bulkBusy || !selected.length}>playlist</button>
+								<button class="btn" onclick={() => markKind('single')} disabled={bulkBusy || !selected.length}>single</button>
+								<button class="btn" onclick={() => markKind(null)} disabled={bulkBusy || !selected.length}>auto</button>
+							</div>
+						{/if}
+						{#if bulkHints.length}
+							<div class="chips">
+								{#each bulkHints as [t] (t)}<button class="chip" onclick={() => (bulkTags = completeEditTag(bulkTags, t))}>{t}</button>{/each}
+							</div>
+						{/if}
+						{#if sealedSelected}<p class="dim">{sealedSelected} already sealed: after tagging, use “update sealed index”.</p>{/if}
+					</div>
+				{/if}
+
 				<p class="count">{shown.length}{shown.length !== pool.length ? ` of ${pool.length}` : ''} {coll.many}</p>
 			{/if}
 		</div>
 	</div>
 
-	<PhotoLightbox {photoState} {coll} knownTags={allTags} {flat} bind:openId onTag={includeTag} />
+	<PhotoLightbox {photoState} {coll} knownTags={allTags} {flat} bind:openId bind:editing={editingOpen} {marks} onMark={mark} onTag={includeTag} />
 {:else if !adminState.initialized}
 	<div class="page"><div class="inner" data-glass><Skeleton kind={coll.kind === 'audio' ? 'rows' : 'tiles'} count={coll.kind === 'audio' ? 12 : 24} label="loading {coll.many}" /></div></div>
 {/if}
@@ -552,8 +640,10 @@
 	.cell:disabled { opacity: 0.35; cursor: default; }
 	.cell.picked { outline: 3px solid var(--clr-text); outline-offset: -3px; }
 	.cell.picked::after { content: '✓'; position: absolute; left: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px #000; }
-	.bulk { position: sticky; top: 0.5rem; z-index: 4; border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.7rem; margin-bottom: 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); display: flex; flex-direction: column; gap: 0.5rem; }
+	.bulk { position: sticky; bottom: 0.5rem; max-height: 50vh; overflow-y: auto; z-index: 4; border: 1px solid var(--glass-border); border-radius: 3px; padding: 0.7rem; margin-bottom: 1rem; background: var(--glass-bg); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); display: flex; flex-direction: column; gap: 0.5rem; }
 	.bulk .chips { margin: 0; }
+	kbd { font-family: inherit; border: 1px solid var(--glass-border); border-radius: 2px; padding: 0 0.3rem; margin-right: 0.2rem; }
+	.cell { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 	.tagin { flex: 1 1 10rem; width: auto; min-width: 0; }
 	.fav { position: absolute; right: 6px; top: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.8); font-size: 0.9rem; }
 	.seal { position: absolute; left: 6px; bottom: 4px; color: #fff; text-shadow: 0 0 4px rgba(0, 0, 0, 0.9); font-size: 0.7rem; }

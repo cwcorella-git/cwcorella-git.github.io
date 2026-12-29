@@ -12,8 +12,9 @@
 	import { credits, dollars, usdFor } from '$lib/photos/promoteLogic';
 
 	// `flat` is the filtered timeline in order, so arrows walk what you are looking at.
-	let { photoState, coll, flat, openId = $bindable(), onTag, knownTags = [] }: {
+	let { photoState, coll, flat, openId = $bindable(), editing = $bindable(false), marks, onMark, onTag, knownTags = [] }: {
 		photoState: PhotoState; coll: Collection; flat: PhotoEntry[]; openId: string | null; onTag: (tag: string) => void;
+		editing?: boolean; marks: { key: string; tag: string }[]; onMark: (tag: string) => void;
 		/** every tag in this collection with its count, offered while editing so a tag is reused, not respelled */
 		knownTags?: [string, number][];
 	} = $props();
@@ -64,7 +65,7 @@
 	function onKey(ev: KeyboardEvent) {
 		if (!openId) return;
 		const typing = ev.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT|VIDEO)$/.test(ev.target.tagName);
-		if (ev.key === 'Escape') { if (editing) editing = false; else openId = null; }
+		if (ev.key === 'Escape') { ev.preventDefault(); if (editing) editing = false; else openId = null; }
 		else if (!typing && ev.key === 'ArrowRight') step(1);
 		else if (!typing && ev.key === 'ArrowLeft') step(-1);
 	}
@@ -90,7 +91,6 @@
 	}
 
 	// ── editing (container photos only) ──
-	let editing = $state(false);
 	let form = $state<EditForm | null>(null);
 	let formError = $state('');
 	let saving = $state(false);
@@ -239,6 +239,13 @@
 						<div class="chips">
 							{#each current.tags as t (t)}
 								<button class="chip" onclick={() => { onTag(t); openId = null; }}>{t}</button>
+							{/each}
+						</div>
+					{/if}
+					{#if editable && marks.length}
+						<div class="chips" role="group" aria-label="mark">
+							{#each marks as m (m.tag)}
+								<button class="chip" aria-pressed={current.tags.includes(m.tag)} onclick={() => onMark(m.tag)} title={'key ' + m.key}>{current.tags.includes(m.tag) ? '✓ ' : ''}{m.tag} ({m.key})</button>
 							{/each}
 						</div>
 					{/if}
